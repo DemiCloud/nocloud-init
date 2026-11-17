@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/spf13/pflag"
 
@@ -171,6 +172,17 @@ Options:
 			if safeUserData.Password != "" {
 				safeUserData.Password = "[REDACTED]"
 			}
+			if len(safeUserData.Chpasswd.List) > 0 {
+				redacted := make([]string, len(safeUserData.Chpasswd.List))
+				for i, entry := range safeUserData.Chpasswd.List {
+					if idx := strings.IndexByte(entry, ':'); idx >= 0 {
+						redacted[i] = entry[:idx+1] + "[REDACTED]"
+					} else {
+						redacted[i] = "[REDACTED]"
+					}
+				}
+				safeUserData.Chpasswd.List = redacted
+			}
 			slog.Debug("parsed user-data", "userData", safeUserData)
 			if userData.Chpasswd.Expire {
 				// chpasswd.expire is accepted for spec compatibility but not
@@ -239,7 +251,40 @@ Options:
 		slog.Info("updated hostname", "hostname", hostname)
 	}
 
+	if userData.Timezone != "" {
+		if err := system.SetTimezone(userData.Timezone); err != nil {
+			slog.Error("failed to set timezone", "timezone", userData.Timezone, "error", err)
+			os.Exit(1)
+		}
+	}
+
+	ntpServers := append(userData.NTP.Servers, userData.NTP.Pools...)
+	if len(ntpServers) > 0 {
+		if err := system.ApplyNTP(ntpServers); err != nil {
+			slog.Error("failed to configure NTP", "error", err)
+			os.Exit(1)
+		}
+	}
+
+	if len(userData.Groups) > 0 {
+		if err := system.CreateGroups(userData.Groups); err != nil {
+			slog.Error("failed to create groups", "error", err)
+			os.Exit(1)
+		}
+	}
+
+	if len(userData.Users) > 0 {
+		if err := system.CreateUsers(userData.Users); err != nil {
+			slog.Error("failed to create users", "error", err)
+			os.Exit(1)
+		}
+	}
+
 	if userData.User != "" && userData.Password != "" {
+		if !system.IsValidLinuxName(userData.User) {
+			slog.Error("user field contains an invalid Linux user name", "user", userData.User)
+			os.Exit(1)
+		}
 		if !system.IsValidHashedPassword(userData.Password) {
 			slog.Error("password must be a pre-hashed credential (e.g. $6$...); plaintext passwords are not supported")
 			os.Exit(1)
@@ -249,6 +294,49 @@ Options:
 			os.Exit(1)
 		}
 		slog.Info("updated password", "user", userData.User)
+	}
+
+	for _, entry := range userData.Chpasswd.List {
+		idx := strings.IndexByte(entry, ':')
+		if idx <= 0 {
+			slog.Error("chpasswd.list entry must be in user:hash format")
+			os.Exit(1)
+		}
+		user, hash := entry[:idx], entry[idx+1:]
+		if strings.ContainsRune(user, '\n') {
+			slog.Error("chpasswd.list entry: user name must not contain newlines")
+			os.Exit(1)
+		}
+		if !system.IsValidHashedPassword(hash) {
+			slog.Error("chpasswd.list entry must use a pre-hashed password (e.g. $6$...); plaintext passwords are not supported", "user", user)
+			os.Exit(1)
+		}
+		if err := system.UpdatePassword(user, hash); err != nil {
+			slog.Error("failed to update password from chpasswd.list", "user", user, "error", err)
+			os.Exit(1)
+		}
+		slog.Info("updated password", "user", user)
+	}
+
+	if userData.User != "" && len(userData.SSHAuthorizedKeys) > 0 {
+		if err := system.WriteAuthorizedKeys(userData.User, userData.SSHAuthorizedKeys); err != nil {
+			slog.Error("failed to write authorized_keys", "user", userData.User, "error", err)
+			os.Exit(1)
+		}
+	}
+
+	if len(userData.WriteFiles) > 0 {
+		if err := system.WriteFiles(userData.WriteFiles); err != nil {
+			slog.Error("failed to write files", "error", err)
+			os.Exit(1)
+		}
+	}
+
+	if len(userData.Runcmd) > 0 {
+		if err := system.RunCmd(userData.Runcmd); err != nil {
+			slog.Error("runcmd failed", "error", err)
+			os.Exit(1)
+		}
 	}
 
 	// Pass effective hostname into hosts-file update so meta-data-sourced

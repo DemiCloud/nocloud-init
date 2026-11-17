@@ -289,6 +289,101 @@ func TestGenerateSystemdNetworkConfig_V2SetNameFallback(t *testing.T) {
 	assertFileContains(t, filepath.Join(dir, "10-cloud-init-enp3s0.link"), "Name=enp3s0")
 }
 
+func TestGenerateSystemdNetworkConfig_V2MTU(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName: "eth0",
+				DHCP4:   true,
+				MTU:     9000,
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "[Link]")
+	assertFileContains(t, networkFile, "MTUBytes=9000")
+}
+
+func TestGenerateSystemdNetworkConfig_V2NoMTU(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName: "eth0",
+				DHCP4:   true,
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileNotContains(t, networkFile, "MTUBytes=")
+}
+
+func TestGenerateSystemdNetworkConfig_V2Optional(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:    struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName:  "eth0",
+				DHCP4:    true,
+				Optional: true,
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "RequiredForOnline=no")
+}
+
+func TestGenerateSystemdNetworkConfig_V2NotOptional(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName: "eth0",
+				DHCP4:   true,
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileNotContains(t, networkFile, "RequiredForOnline=")
+}
+
 // TestGenerateSystemdNetworkConfig_V1MultiNIC verifies generation for a
 // Proxmox-style config with two physical interfaces (eth0 DHCP, eth1 static)
 // plus a shared nameserver entry.
@@ -585,7 +680,7 @@ func TestUpdateResolvConfAt_EmptySearchDomain(t *testing.T) {
 	assertFileContains(t, path, "options edns0")
 }
 
-func TestUpdateResolvConfAt_SymlinkRejected(t *testing.T) {
+func TestUpdateResolvConfAt_SymlinkSkipped(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "real-resolv.conf")
 	link := filepath.Join(dir, "resolv.conf")
@@ -597,12 +692,18 @@ func TestUpdateResolvConfAt_SymlinkRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := updateResolvConfAt(link, []string{"1.1.1.1"}, "example.com")
-	if err == nil {
-		t.Fatal("expected error for symlink target, got nil")
+	// Should return nil — symlink means a stub resolver owns resolv.conf.
+	if err := updateResolvConfAt(link, []string{"1.1.1.1"}, "example.com"); err != nil {
+		t.Fatalf("expected nil for symlink target, got %v", err)
 	}
-	if !strings.Contains(err.Error(), "symlink") {
-		t.Errorf("error %q should mention symlink", err.Error())
+
+	// The symlink target must be untouched.
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "# real\n" {
+		t.Errorf("symlink target was modified; got %q", string(got))
 	}
 }
 
@@ -1186,6 +1287,205 @@ func TestCleanStaleCIDataFiles(t *testing.T) {
 	}
 }
 
+// TestGenerateSystemdNetworkConfig_V2MultipleAddresses verifies that when an
+// interface has more than one address all of them are emitted as separate
+// Address= lines in the generated .network file.
+func TestGenerateSystemdNetworkConfig_V2MultipleAddresses(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "52:54:00:ab:cd:ef"},
+				SetName:   "eth0",
+				Addresses: []string{"192.0.2.10/24", "198.51.100.10/24"},
+				Gateway4:  "192.0.2.1",
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "Address=192.0.2.10/24")
+	assertFileContains(t, networkFile, "Address=198.51.100.10/24")
+	assertFileContains(t, networkFile, "Gateway=192.0.2.1")
+	assertFileNotContains(t, networkFile, "DHCP=ipv4")
+}
+
+// TestGenerateSystemdNetworkConfig_V1MultipleSubnets verifies that when a
+// physical interface has more than one static subnet, all addresses are emitted
+// and only the first non-empty gateway is used.
+func TestGenerateSystemdNetworkConfig_V1MultipleSubnets(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 1,
+		Config: []types.NetworkConfigV1Entry{
+			{
+				Type:       "physical",
+				Name:       "eth0",
+				MacAddress: "52:54:00:ab:cd:ef",
+				Subnets: []types.NetworkConfigV1Subnet{
+					{Type: "static", Address: "192.0.2.10", Netmask: "255.255.255.0", Gateway: "192.0.2.1"},
+					{Type: "static", Address: "198.51.100.10", Netmask: "255.255.255.0"},
+				},
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "Address=192.0.2.10/24")
+	assertFileContains(t, networkFile, "Address=198.51.100.10/24")
+	assertFileContains(t, networkFile, "Gateway=192.0.2.1")
+	assertFileNotContains(t, networkFile, "DHCP=ipv4")
+}
+
+// TestGenerateSystemdNetworkConfig_V2DHCP6Only verifies that dhcp6=true with
+// dhcp4=false emits DHCP=ipv6 and not DHCP=ipv4 or DHCP=yes.
+func TestGenerateSystemdNetworkConfig_V2DHCP6Only(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName: "eth0",
+				DHCP6:   true,
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "DHCP=ipv6")
+	assertFileNotContains(t, networkFile, "DHCP=ipv4")
+	assertFileNotContains(t, networkFile, "DHCP=yes")
+	assertFileNotContains(t, networkFile, "\nAddress=")
+}
+
+// TestGenerateSystemdNetworkConfig_V2DHCPDualStack verifies that dhcp4=true +
+// dhcp6=true emits DHCP=yes and not DHCP=ipv4 or DHCP=ipv6.
+func TestGenerateSystemdNetworkConfig_V2DHCPDualStack(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName: "eth0",
+				DHCP4:   true,
+				DHCP6:   true,
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "DHCP=yes")
+	assertFileNotContains(t, networkFile, "DHCP=ipv4")
+	assertFileNotContains(t, networkFile, "DHCP=ipv6")
+}
+
+// TestGenerateSystemdNetworkConfig_V2Gateway6 verifies that gateway6 produces
+// a [Route] section with the IPv6 gateway address.
+func TestGenerateSystemdNetworkConfig_V2Gateway6(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName:   "eth0",
+				Addresses: []string{"192.0.2.10/24"},
+				Gateway4:  "192.0.2.1",
+				Gateway6:  "2001:db8::1",
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "[Route]")
+	assertFileContains(t, networkFile, "Gateway=2001:db8::1")
+	// IPv4 gateway must still appear in [Network].
+	assertFileContains(t, networkFile, "Gateway=192.0.2.1")
+}
+
+// TestGenerateSystemdNetworkConfig_V2NoGateway6 verifies that when gateway6 is
+// unset no [Route] section is emitted.
+func TestGenerateSystemdNetworkConfig_V2NoGateway6(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName:   "eth0",
+				Addresses: []string{"192.0.2.10/24"},
+				Gateway4:  "192.0.2.1",
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileNotContains(t, networkFile, "[Route]")
+}
+
+// TestGenerateSystemdNetworkConfig_V2InvalidGateway6 verifies that a
+// non-IP gateway6 value is rejected before any files are written.
+func TestGenerateSystemdNetworkConfig_V2InvalidGateway6(t *testing.T) {
+	dir := t.TempDir()
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName:   "eth0",
+				Addresses: []string{"192.0.2.10/24"},
+				Gateway6:  "not-an-ip",
+			},
+		},
+	}
+	err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf"))
+	if err == nil {
+		t.Fatal("expected error for invalid gateway6, got nil")
+	}
+	if !strings.Contains(err.Error(), "invalid gateway6") {
+		t.Errorf("error %q should mention invalid gateway6", err.Error())
+	}
+}
+
 func assertFileContains(t *testing.T, path, substr string) {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -1206,4 +1506,514 @@ func assertFileNotContains(t *testing.T, path, substr string) {
 	if strings.Contains(string(b), substr) {
 		t.Errorf("%s: expected NOT to contain %q\ngot:\n%s", filepath.Base(path), substr, string(b))
 	}
+}
+
+func TestGenerateV2NetworkConfigVLAN(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Addresses: []string{"192.0.2.10/24"},
+				Gateway4:  "192.0.2.1",
+			},
+		},
+		VLANs: map[string]types.NetworkConfigV2VLAN{
+			"vlan10": {ID: 10, Link: "eth0", NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{DHCP4: true}},
+			"vlan20": {ID: 20, Link: "eth0", NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{Addresses: []string{"10.20.0.5/24"}, Gateway4: "10.20.0.1"}},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	// Parent .network should list both VLANs
+	ethNet := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, ethNet, "VLAN=vlan10")
+	assertFileContains(t, ethNet, "VLAN=vlan20")
+
+	// vlan10 .netdev
+	vlan10Netdev := filepath.Join(dir, "10-cloud-init-vlan10.netdev")
+	assertFileContains(t, vlan10Netdev, "Kind=vlan")
+	assertFileContains(t, vlan10Netdev, "Id=10")
+	assertFileContains(t, vlan10Netdev, "Name=vlan10")
+
+	// vlan10 .network (DHCP)
+	vlan10Net := filepath.Join(dir, "10-cloud-init-vlan10.network")
+	assertFileContains(t, vlan10Net, "DHCP=ipv4")
+
+	// vlan20 .netdev
+	vlan20Netdev := filepath.Join(dir, "10-cloud-init-vlan20.netdev")
+	assertFileContains(t, vlan20Netdev, "Kind=vlan")
+	assertFileContains(t, vlan20Netdev, "Id=20")
+
+	// vlan20 .network (static)
+	vlan20Net := filepath.Join(dir, "10-cloud-init-vlan20.network")
+	assertFileContains(t, vlan20Net, "Address=10.20.0.5/24")
+	assertFileContains(t, vlan20Net, "Gateway=10.20.0.1")
+}
+
+func TestGenerateV2NetworkConfigVLANInvalidID(t *testing.T) {
+	dir := t.TempDir()
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {DHCP4: true},
+		},
+		VLANs: map[string]types.NetworkConfigV2VLAN{
+			"badboi": {ID: 9999, Link: "eth0"},
+		},
+	}
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err == nil {
+		t.Fatal("expected error for VLAN ID out of range, got nil")
+	}
+}
+
+func TestGenerateV2NetworkConfigVLANMissingLink(t *testing.T) {
+	dir := t.TempDir()
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {DHCP4: true},
+		},
+		VLANs: map[string]types.NetworkConfigV2VLAN{
+			"vlan5": {ID: 5},
+		},
+	}
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err == nil {
+		t.Fatal("expected error for missing VLAN link, got nil")
+	}
+}
+
+func TestParseNetworkConfigV2VLAN(t *testing.T) {
+	data, err := os.ReadFile("../../internal/types/testdata/nocloud-network-v2-vlan.yaml")
+	if err != nil {
+		// Try relative path from network package
+		data, err = os.ReadFile("../types/testdata/nocloud-network-v2-vlan.yaml")
+		if err != nil {
+			t.Fatalf("failed to read testdata: %v", err)
+		}
+	}
+	var cfg types.NetworkConfig
+	if err := types.UnmarshalNetworkConfig(data, &cfg, false); err != nil {
+		t.Fatalf("UnmarshalNetworkConfig() error = %v", err)
+	}
+	if len(cfg.VLANs) != 2 {
+		t.Fatalf("len(VLANs) = %d, want 2", len(cfg.VLANs))
+	}
+	v10, ok := cfg.VLANs["vlan10"]
+	if !ok {
+		t.Fatal("vlan10 not found")
+	}
+	if v10.ID != 10 {
+		t.Errorf("vlan10.ID = %d, want 10", v10.ID)
+	}
+	if v10.Link != "eth0" {
+		t.Errorf("vlan10.Link = %q, want %q", v10.Link, "eth0")
+	}
+	if !v10.DHCP4 {
+		t.Errorf("vlan10.DHCP4 = false, want true")
+	}
+}
+
+func TestGenerateV2NetworkConfigBond(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {},
+			"eth1": {},
+		},
+		Bonds: map[string]types.NetworkConfigV2Bond{
+			"bond0": {
+				Interfaces: []string{"eth0", "eth1"},
+				NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{DHCP4: true},
+				Parameters: types.NetworkConfigV2BondParameters{
+					Mode:               "active-backup",
+					MIIMonitorInterval: "100ms",
+				},
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	// bond0 .netdev
+	bondNetdev := filepath.Join(dir, "10-cloud-init-bond0.netdev")
+	assertFileContains(t, bondNetdev, "Kind=bond")
+	assertFileContains(t, bondNetdev, "Mode=active-backup")
+	assertFileContains(t, bondNetdev, "MIIMonitorSec=100ms")
+
+	// bond0 .network (DHCP)
+	bondNet := filepath.Join(dir, "10-cloud-init-bond0.network")
+	assertFileContains(t, bondNet, "DHCP=ipv4")
+
+	// member .network files
+	for _, member := range []string{"eth0", "eth1"} {
+		memberNet := filepath.Join(dir, "10-cloud-init-"+member+"-bond.network")
+		assertFileContains(t, memberNet, "Bond=bond0")
+		assertFileContains(t, memberNet, "Name="+member)
+	}
+}
+
+func TestGenerateV2NetworkConfigBondNoInterfaces(t *testing.T) {
+	dir := t.TempDir()
+	config := types.NetworkConfig{
+		Version: 2,
+		Bonds: map[string]types.NetworkConfigV2Bond{
+			"bond0": {Interfaces: []string{}, NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{DHCP4: true}},
+		},
+	}
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err == nil {
+		t.Fatal("expected error for bond with no interfaces, got nil")
+	}
+}
+
+func TestParseNetworkConfigV2Bond(t *testing.T) {
+	data, err := os.ReadFile("../types/testdata/nocloud-network-v2-bond.yaml")
+	if err != nil {
+		t.Fatalf("failed to read testdata: %v", err)
+	}
+	var cfg types.NetworkConfig
+	if err := types.UnmarshalNetworkConfig(data, &cfg, false); err != nil {
+		t.Fatalf("UnmarshalNetworkConfig() error = %v", err)
+	}
+	if len(cfg.Bonds) != 1 {
+		t.Fatalf("len(Bonds) = %d, want 1", len(cfg.Bonds))
+	}
+	b, ok := cfg.Bonds["bond0"]
+	if !ok {
+		t.Fatal("bond0 not found")
+	}
+	if len(b.Interfaces) != 2 {
+		t.Errorf("bond0.Interfaces = %v, want [eth0 eth1]", b.Interfaces)
+	}
+	if !b.DHCP4 {
+		t.Errorf("bond0.DHCP4 = false, want true")
+	}
+	if b.Parameters.Mode != "active-backup" {
+		t.Errorf("bond0.Parameters.Mode = %q, want %q", b.Parameters.Mode, "active-backup")
+	}
+}
+
+func TestGenerateV1NetworkConfigPerIfaceDNS(t *testing.T) {
+	data, err := os.ReadFile("../types/testdata/nocloud-network-v1-per-iface-dns.yaml")
+	if err != nil {
+		t.Fatalf("failed to read testdata: %v", err)
+	}
+	var cfg types.NetworkConfig
+	if err := types.UnmarshalNetworkConfig(data, &cfg, false); err != nil {
+		t.Fatalf("UnmarshalNetworkConfig() error = %v", err)
+	}
+
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+	if err := generateSystemdNetworkConfigTo(cfg, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	// resolv.conf should contain all nameservers from both interfaces (deduplicated)
+	assertFileContains(t, resolvPath, "nameserver 192.0.2.53")
+	assertFileContains(t, resolvPath, "nameserver 8.8.8.8")
+	assertFileContains(t, resolvPath, "nameserver 10.0.0.53")
+	// search domains from eth0
+	assertFileContains(t, resolvPath, "example.com")
+	assertFileContains(t, resolvPath, "local")
+}
+
+func TestGenerateV1NetworkConfigSubnetDNSMergedWithGlobal(t *testing.T) {
+	// Per-interface and global nameserver entries should both appear in resolv.conf.
+	config := types.NetworkConfig{
+		Version: 1,
+		Config: []types.NetworkConfigV1Entry{
+			{
+				Type:       "physical",
+				Name:       "eth0",
+				MacAddress: "52:54:00:ab:cd:ef",
+				Subnets: []types.NetworkConfigV1Subnet{
+					{
+						Type:           "static",
+						Address:        "192.0.2.10",
+						Netmask:        "255.255.255.0",
+						DNSNameservers: []string{"192.0.2.53"},
+					},
+				},
+			},
+			{
+				Type:    "nameserver",
+				Address: []string{"8.8.8.8"},
+				Search:  []string{"example.com"},
+			},
+		},
+	}
+
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	assertFileContains(t, resolvPath, "nameserver 192.0.2.53")
+	assertFileContains(t, resolvPath, "nameserver 8.8.8.8")
+	assertFileContains(t, resolvPath, "example.com")
+}
+
+// ── V1 dhcp6 ──────────────────────────────────────────────────────────────────
+
+func TestGenerateSystemdNetworkConfig_V1DHCP6(t *testing.T) {
+	dir := t.TempDir()
+
+	config := types.NetworkConfig{
+		Version: 1,
+		Config: []types.NetworkConfigV1Entry{
+			{
+				Type:       "physical",
+				Name:       "eth0",
+				MacAddress: "aa:bb:cc:dd:ee:ff",
+				Subnets:    []types.NetworkConfigV1Subnet{{Type: "dhcp6"}},
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "DHCP=ipv6")
+	assertFileNotContains(t, networkFile, "DHCP=ipv4")
+	assertFileNotContains(t, networkFile, "DHCP=yes")
+	assertFileNotContains(t, networkFile, "\nAddress=")
+}
+
+func TestGenerateSystemdNetworkConfig_V1DHCP4and6(t *testing.T) {
+	dir := t.TempDir()
+
+	config := types.NetworkConfig{
+		Version: 1,
+		Config: []types.NetworkConfigV1Entry{
+			{
+				Type:       "physical",
+				Name:       "eth0",
+				MacAddress: "aa:bb:cc:dd:ee:ff",
+				Subnets: []types.NetworkConfigV1Subnet{
+					{Type: "dhcp4"},
+					{Type: "dhcp6"},
+				},
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	networkFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	assertFileContains(t, networkFile, "DHCP=yes")
+	assertFileNotContains(t, networkFile, "DHCP=ipv4")
+	assertFileNotContains(t, networkFile, "DHCP=ipv6")
+}
+
+// ── V2 per-interface routes ────────────────────────────────────────────────────
+
+func TestGenerateSystemdNetworkConfig_V2Routes(t *testing.T) {
+	dir := t.TempDir()
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName:   "eth0",
+				Addresses: []string{"192.0.2.10/24"},
+				Routes: []types.NetworkConfigV2Route{
+					{To: "10.0.0.0/8", Via: "192.0.2.1"},
+					{To: "default", Via: "192.0.2.1"},
+					{To: "", Via: "198.51.100.1"},
+				},
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	netFile := filepath.Join(dir, "10-cloud-init-eth0.network")
+	// Specific destination route
+	assertFileContains(t, netFile, "Destination=10.0.0.0/8")
+	assertFileContains(t, netFile, "Gateway=192.0.2.1")
+	// "default" and "" should not emit a Destination= line
+	assertFileNotContains(t, netFile, "Destination=default")
+	assertFileNotContains(t, netFile, "Destination=\n")
+	// Second default route gateway must appear
+	assertFileContains(t, netFile, "Gateway=198.51.100.1")
+}
+
+func TestGenerateSystemdNetworkConfig_V2RoutesInvalidDest(t *testing.T) {
+	dir := t.TempDir()
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName: "eth0",
+				DHCP4:   true,
+				Routes:  []types.NetworkConfigV2Route{{To: "not-a-cidr", Via: "192.0.2.1"}},
+			},
+		},
+	}
+
+	err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf"))
+	if err == nil {
+		t.Fatal("expected error for invalid route destination, got nil")
+	}
+	if !strings.Contains(err.Error(), "invalid destination") {
+		t.Errorf("error %q should mention invalid destination", err.Error())
+	}
+}
+
+func TestGenerateSystemdNetworkConfig_V2RoutesInvalidGateway(t *testing.T) {
+	dir := t.TempDir()
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				SetName: "eth0",
+				DHCP4:   true,
+				Routes:  []types.NetworkConfigV2Route{{To: "", Via: "not-an-ip"}},
+			},
+		},
+	}
+
+	err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf"))
+	if err == nil {
+		t.Fatal("expected error for invalid route gateway, got nil")
+	}
+	if !strings.Contains(err.Error(), "invalid gateway") {
+		t.Errorf("error %q should mention invalid gateway", err.Error())
+	}
+}
+
+// ── V2 bridges ────────────────────────────────────────────────────────────────
+
+func TestGenerateSystemdNetworkConfig_V2Bridge(t *testing.T) {
+	dir := t.TempDir()
+	resolvPath := filepath.Join(dir, "resolv.conf")
+
+	stpOn := true
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {
+				Match: struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+			},
+		},
+		Bridges: map[string]types.NetworkConfigV2Bridge{
+			"br0": {
+				Interfaces: []string{"eth0"},
+				Parameters: types.NetworkConfigV2BridgeParameters{
+					STP:          &stpOn,
+					ForwardDelay: 4,
+				},
+				NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{
+					Addresses: []string{"192.0.2.10/24"},
+					Gateway4:  "192.0.2.1",
+				},
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, resolvPath); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	// Bridge .netdev
+	netdevFile := filepath.Join(dir, "10-cloud-init-br0.netdev")
+	assertFileContains(t, netdevFile, "Kind=bridge")
+	assertFileContains(t, netdevFile, "STP=yes")
+	assertFileContains(t, netdevFile, "ForwardDelaySec=4")
+
+	// Bridge .network
+	networkFile := filepath.Join(dir, "10-cloud-init-br0.network")
+	assertFileContains(t, networkFile, "Address=192.0.2.10/24")
+	assertFileContains(t, networkFile, "Gateway=192.0.2.1")
+
+	// Bridge member .network
+	memberFile := filepath.Join(dir, "10-cloud-init-eth0-bridge.network")
+	assertFileContains(t, memberFile, "Name=eth0")
+	assertFileContains(t, memberFile, "Bridge=br0")
+
+	// eth0 must not get its own standalone .network file (it is a bridge member)
+	if _, err := os.Stat(filepath.Join(dir, "10-cloud-init-eth0.network")); !os.IsNotExist(err) {
+		t.Error("bridge member eth0 must not get a standalone .network file")
+	}
+}
+
+func TestGenerateSystemdNetworkConfig_V2BridgeDHCP(t *testing.T) {
+	dir := t.TempDir()
+
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {Match: struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"}},
+		},
+		Bridges: map[string]types.NetworkConfigV2Bridge{
+			"br0": {
+				Interfaces: []string{"eth0"},
+				NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{
+					DHCP4: true,
+				},
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	assertFileContains(t, filepath.Join(dir, "10-cloud-init-br0.network"), "DHCP=ipv4")
+	// Bridge .netdev must not have a [Bridge] section when no params are set.
+	netdevContent, err := os.ReadFile(filepath.Join(dir, "10-cloud-init-br0.netdev"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(netdevContent), "[Bridge]") {
+		t.Error("[Bridge] section should not be emitted when no bridge parameters are set")
+	}
+}
+
+func TestGenerateSystemdNetworkConfig_V2BridgeSTPFalse(t *testing.T) {
+	dir := t.TempDir()
+
+	stpOff := false
+	config := types.NetworkConfig{
+		Version: 2,
+		Ethernets: map[string]types.NetworkConfigV2Ethernet{
+			"eth0": {Match: struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"}},
+		},
+		Bridges: map[string]types.NetworkConfigV2Bridge{
+			"br0": {
+				Interfaces: []string{"eth0"},
+				Parameters: types.NetworkConfigV2BridgeParameters{STP: &stpOff},
+				NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{DHCP4: true},
+			},
+		},
+	}
+
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err != nil {
+		t.Fatalf("generateSystemdNetworkConfigTo() error = %v", err)
+	}
+
+	assertFileContains(t, filepath.Join(dir, "10-cloud-init-br0.netdev"), "STP=no")
 }

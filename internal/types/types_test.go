@@ -2,6 +2,7 @@ package types
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ func TestUnmarshalUserData(t *testing.T) {
 				ManageEtcHosts: true,
 				User:           "testuser",
 				Password:       "$5$testsalt$fakehashedpasswordfortestingpurposes",
-				Users:          []string{"default"},
+				Users:          UserList{{Name: "default"}},
 			},
 		},
 		{
@@ -83,7 +84,8 @@ manage_etc_hosts: true
 			want: UserData{
 				Hostname: "myhost",
 				Chpasswd: struct {
-					Expire bool `yaml:"expire" json:"expire"`
+					Expire bool     `yaml:"expire" json:"expire"`
+					List   []string `yaml:"list" json:"list"`
 				}{Expire: true},
 			},
 		},
@@ -117,14 +119,8 @@ manage_etc_hosts: true
 			if ud.Chpasswd.Expire != tt.want.Chpasswd.Expire {
 				t.Errorf("Chpasswd.Expire = %v, want %v", ud.Chpasswd.Expire, tt.want.Chpasswd.Expire)
 			}
-			if len(ud.Users) != len(tt.want.Users) {
-				t.Errorf("len(Users) = %d, want %d", len(ud.Users), len(tt.want.Users))
-			} else {
-				for i := range tt.want.Users {
-					if ud.Users[i] != tt.want.Users[i] {
-						t.Errorf("Users[%d] = %q, want %q", i, ud.Users[i], tt.want.Users[i])
-					}
-				}
+			if !reflect.DeepEqual(ud.Users, tt.want.Users) {
+				t.Errorf("Users = %+v, want %+v", ud.Users, tt.want.Users)
 			}
 		})
 	}
@@ -594,4 +590,249 @@ func mustReadFile(t *testing.T, path string) string {	t.Helper()
 		t.Fatalf("failed to read testdata file %q: %v", path, err)
 	}
 	return string(b)
+}
+
+func TestUnmarshalUserDataWriteFiles(t *testing.T) {
+	input := `#cloud-config
+hostname: myhost
+write_files:
+  - path: /etc/myapp.conf
+    content: |
+      key=value
+    permissions: "0644"
+  - path: /usr/local/bin/script.sh
+    content: aGVsbG8=
+    encoding: b64
+    permissions: "0755"
+    append: true
+`
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if ud.Hostname != "myhost" {
+		t.Errorf("Hostname = %q, want %q", ud.Hostname, "myhost")
+	}
+	if len(ud.WriteFiles) != 2 {
+		t.Fatalf("len(WriteFiles) = %d, want 2", len(ud.WriteFiles))
+	}
+
+	f0 := ud.WriteFiles[0]
+	if f0.Path != "/etc/myapp.conf" {
+		t.Errorf("WriteFiles[0].Path = %q, want %q", f0.Path, "/etc/myapp.conf")
+	}
+	if f0.Content != "key=value\n" {
+		t.Errorf("WriteFiles[0].Content = %q, want %q", f0.Content, "key=value\n")
+	}
+	if f0.Permissions != "0644" {
+		t.Errorf("WriteFiles[0].Permissions = %q, want %q", f0.Permissions, "0644")
+	}
+	if f0.Append {
+		t.Errorf("WriteFiles[0].Append = true, want false")
+	}
+
+	f1 := ud.WriteFiles[1]
+	if f1.Path != "/usr/local/bin/script.sh" {
+		t.Errorf("WriteFiles[1].Path = %q, want %q", f1.Path, "/usr/local/bin/script.sh")
+	}
+	if f1.Encoding != "b64" {
+		t.Errorf("WriteFiles[1].Encoding = %q, want %q", f1.Encoding, "b64")
+	}
+	if f1.Permissions != "0755" {
+		t.Errorf("WriteFiles[1].Permissions = %q, want %q", f1.Permissions, "0755")
+	}
+	if !f1.Append {
+		t.Errorf("WriteFiles[1].Append = false, want true")
+	}
+}
+
+func TestUnmarshalUserDataWriteFilesJSON(t *testing.T) {
+	input := `{"hostname":"myhost","write_files":[{"path":"/etc/test.conf","content":"hello","permissions":"0600"}]}`
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if len(ud.WriteFiles) != 1 {
+		t.Fatalf("len(WriteFiles) = %d, want 1", len(ud.WriteFiles))
+	}
+	if ud.WriteFiles[0].Path != "/etc/test.conf" {
+		t.Errorf("Path = %q, want %q", ud.WriteFiles[0].Path, "/etc/test.conf")
+	}
+	if ud.WriteFiles[0].Content != "hello" {
+		t.Errorf("Content = %q, want %q", ud.WriteFiles[0].Content, "hello")
+	}
+	if ud.WriteFiles[0].Permissions != "0600" {
+		t.Errorf("Permissions = %q, want %q", ud.WriteFiles[0].Permissions, "0600")
+	}
+}
+
+func TestUnmarshalUserDataRuncmd(t *testing.T) {
+	input := `#cloud-config
+runcmd:
+  - echo hello
+  - [touch, /tmp/runcmd-test]
+  - sh -c "echo world"
+`
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if len(ud.Runcmd) != 3 {
+		t.Fatalf("len(Runcmd) = %d, want 3", len(ud.Runcmd))
+	}
+	if ud.Runcmd[0].Shell != "echo hello" {
+		t.Errorf("Runcmd[0].Shell = %q, want %q", ud.Runcmd[0].Shell, "echo hello")
+	}
+	if ud.Runcmd[0].Args != nil {
+		t.Errorf("Runcmd[0].Args should be nil for shell item")
+	}
+	if len(ud.Runcmd[1].Args) != 2 || ud.Runcmd[1].Args[0] != "touch" || ud.Runcmd[1].Args[1] != "/tmp/runcmd-test" {
+		t.Errorf("Runcmd[1].Args = %v, want [touch /tmp/runcmd-test]", ud.Runcmd[1].Args)
+	}
+	if ud.Runcmd[1].Shell != "" {
+		t.Errorf("Runcmd[1].Shell should be empty for exec item")
+	}
+	if ud.Runcmd[2].Shell != `sh -c "echo world"` {
+		t.Errorf("Runcmd[2].Shell = %q, want %q", ud.Runcmd[2].Shell, `sh -c "echo world"`)
+	}
+}
+
+func TestUnmarshalUserDataRuncmdJSON(t *testing.T) {
+	input := `{"runcmd":["echo hello",["touch","/tmp/x"]]}`
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if len(ud.Runcmd) != 2 {
+		t.Fatalf("len(Runcmd) = %d, want 2", len(ud.Runcmd))
+	}
+	if ud.Runcmd[0].Shell != "echo hello" {
+		t.Errorf("Runcmd[0].Shell = %q, want %q", ud.Runcmd[0].Shell, "echo hello")
+	}
+	if len(ud.Runcmd[1].Args) != 2 {
+		t.Errorf("Runcmd[1].Args = %v, want [touch /tmp/x]", ud.Runcmd[1].Args)
+	}
+}
+
+func TestUnmarshalGroupsString(t *testing.T) {
+	input := "groups: sudo, docker\n"
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if len(ud.Groups) != 2 {
+		t.Fatalf("len(Groups) = %d, want 2", len(ud.Groups))
+	}
+	if ud.Groups[0].Name != "sudo" {
+		t.Errorf("Groups[0].Name = %q, want %q", ud.Groups[0].Name, "sudo")
+	}
+	if ud.Groups[1].Name != "docker" {
+		t.Errorf("Groups[1].Name = %q, want %q", ud.Groups[1].Name, "docker")
+	}
+}
+
+func TestUnmarshalGroupsList(t *testing.T) {
+	input := `#cloud-config
+groups:
+  - admins
+  - developers: alice
+  - ops: [bob, carol]
+`
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if len(ud.Groups) != 3 {
+		t.Fatalf("len(Groups) = %d, want 3", len(ud.Groups))
+	}
+	if ud.Groups[0].Name != "admins" || len(ud.Groups[0].Members) != 0 {
+		t.Errorf("Groups[0] = %+v, want {Name:admins Members:[]}", ud.Groups[0])
+	}
+	if ud.Groups[1].Name != "developers" || len(ud.Groups[1].Members) != 1 || ud.Groups[1].Members[0] != "alice" {
+		t.Errorf("Groups[1] = %+v, want {Name:developers Members:[alice]}", ud.Groups[1])
+	}
+	if ud.Groups[2].Name != "ops" || len(ud.Groups[2].Members) != 2 {
+		t.Errorf("Groups[2] = %+v, want {Name:ops Members:[bob carol]}", ud.Groups[2])
+	}
+}
+
+func TestUnmarshalGroupsJSON(t *testing.T) {
+	input := `{"groups":["wheel",{"devs":["alice","bob"]}]}`
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if len(ud.Groups) != 2 {
+		t.Fatalf("len(Groups) = %d, want 2", len(ud.Groups))
+	}
+	if ud.Groups[0].Name != "wheel" {
+		t.Errorf("Groups[0].Name = %q, want %q", ud.Groups[0].Name, "wheel")
+	}
+	if ud.Groups[1].Name != "devs" || len(ud.Groups[1].Members) != 2 {
+		t.Errorf("Groups[1] = %+v, want {Name:devs Members:[alice bob]}", ud.Groups[1])
+	}
+}
+
+func TestUnmarshalUsersListMixed(t *testing.T) {
+	input := `#cloud-config
+users:
+  - default
+  - name: alice
+    gecos: Alice Wonderland
+    groups: sudo, docker
+    shell: /bin/bash
+    hashed_passwd: "$6$salt$hash"
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - ssh-rsa AAAA...
+`
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if len(ud.Users) != 2 {
+		t.Fatalf("len(Users) = %d, want 2", len(ud.Users))
+	}
+	if ud.Users[0].Name != "default" {
+		t.Errorf("Users[0].Name = %q, want %q", ud.Users[0].Name, "default")
+	}
+	alice := ud.Users[1]
+	if alice.Name != "alice" {
+		t.Errorf("alice.Name = %q, want %q", alice.Name, "alice")
+	}
+	if alice.Gecos != "Alice Wonderland" {
+		t.Errorf("alice.Gecos = %q, want %q", alice.Gecos, "Alice Wonderland")
+	}
+	if len(alice.Groups) != 2 || alice.Groups[0] != "sudo" || alice.Groups[1] != "docker" {
+		t.Errorf("alice.Groups = %v, want [sudo docker]", alice.Groups)
+	}
+	if alice.Shell != "/bin/bash" {
+		t.Errorf("alice.Shell = %q, want %q", alice.Shell, "/bin/bash")
+	}
+	if alice.Sudo != "ALL=(ALL) NOPASSWD:ALL" {
+		t.Errorf("alice.Sudo = %q, want %q", alice.Sudo, "ALL=(ALL) NOPASSWD:ALL")
+	}
+	if len(alice.SSHAuthorizedKeys) != 1 {
+		t.Errorf("alice.SSHAuthorizedKeys = %v, want 1 key", alice.SSHAuthorizedKeys)
+	}
+}
+
+func TestUnmarshalUsersJSON(t *testing.T) {
+	input := `{"users":["default",{"name":"bob","shell":"/bin/sh","groups":["wheel"]}]}`
+	var ud UserData
+	if err := UnmarshalUserData([]byte(input), &ud, false); err != nil {
+		t.Fatalf("UnmarshalUserData() error = %v", err)
+	}
+	if len(ud.Users) != 2 {
+		t.Fatalf("len(Users) = %d, want 2", len(ud.Users))
+	}
+	if ud.Users[0].Name != "default" {
+		t.Errorf("Users[0].Name = %q, want %q", ud.Users[0].Name, "default")
+	}
+	if ud.Users[1].Name != "bob" {
+		t.Errorf("Users[1].Name = %q, want %q", ud.Users[1].Name, "bob")
+	}
+	if len(ud.Users[1].Groups) != 1 || ud.Users[1].Groups[0] != "wheel" {
+		t.Errorf("Users[1].Groups = %v, want [wheel]", ud.Users[1].Groups)
+	}
 }

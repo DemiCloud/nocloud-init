@@ -38,7 +38,8 @@ The binary is a single static executable with no runtime dependencies beyond `ch
 ### Network configuration
 - Static addressing
 - DHCP
-- Multiple interfaces
+- Multiple interfaces, including per-subnet DNS nameservers/search domains
+- VLAN and bond device creation
 - Interface renaming (via `.link` files)
 - Global DNS configuration
 - systemd-networkd `.network` / `.link` file generation
@@ -48,10 +49,15 @@ The binary is a single static executable with no runtime dependencies beyond `ch
 - Hostname from `user-data` (takes precedence) or `meta-data` (`local-hostname` / `hostname` fallback)
 - FQDN from `user-data.fqdn`; used as the primary name in the `/etc/hosts` loopback entry when set
 - `/etc/hosts` loopback entry for proper FQDN resolution (e.g. `hostname -f`)
+- Timezone (`user-data.timezone`, an IANA name such as `Europe/Berlin`)
+- NTP servers/pools, applied via chrony or systemd-timesyncd drop-ins
 
 ### User management
-- Password update for a specified user (the field must contain a pre-hashed credential, e.g. `$6$…`; plaintext passwords are rejected)
+- Password update for a specified user, or via the `chpasswd.list` entries (the field must contain a pre-hashed credential, e.g. `$6$…`; plaintext passwords are rejected)
+- User creation (`users`), including SSH authorized-keys injection and group membership
+- Group creation (`groups`), with optional existing-user members
 - SSH host key generation when missing (safe for template cloning)
+- `write_files` and `runcmd` cloud-config directives
 
 ### Meta-data
 - `instance-id`, `local-hostname`, and `hostname` fields are parsed from `meta-data`
@@ -82,10 +88,6 @@ Only the local CIDATA volume (Source 2 in the NoCloud spec) is supported.
 
 The field is parsed for spec compatibility, but setting `expire: true` in a re-run-every-boot tool would force a password-change prompt on every reboot, which is the opposite of the intended behaviour. It is logged at debug level and otherwise ignored.
 
-### `users` is accepted but not applied
-
-The `users` list is parsed for spec compatibility. Proxmox VE does not populate it and full user lifecycle management (creation, SSH authorised-keys injection, sudo rules) is outside the scope of this tool. The field is silently ignored.
-
 ### Only `#cloud-config` user-data is supported
 
 User-data formats other than `#cloud-config` (shell scripts starting with `#!`, MIME multipart, Jinja2 templates, etc.) are detected and skipped with a warning rather than producing a parse error. `nocloud-init` only implements the fields relevant to identity and network configuration.
@@ -93,6 +95,9 @@ User-data formats other than `#cloud-config` (shell scripts starting with `#!`, 
 ## Dependencies
 - `chpasswd` — for password updates (reads `user:hash` from stdin; the hash is never exposed in the process list)
 - `ssh-keygen` — for SSH host key generation
+- `useradd`, `groupadd`, `usermod`, `passwd` — for user and group management
+- `timedatectl` — for setting the timezone
+- `chrony` or `systemd-timesyncd` — for applying NTP server/pool configuration (one must be present; config is written as a drop-in for whichever is detected)
 
 ### Network configuration
 `nocloud-init` writes standard [systemd-networkd](https://www.freedesktop.org/software/systemd/man/latest/systemd.network.html) `.network` and `.link` files to `/etc/systemd/network/`. Any tool or service capable of consuming those files will work — `systemd-networkd` is the typical choice but is not a hard dependency.
