@@ -27,7 +27,7 @@ go.work.sum
 .env
 
 # Scratch directory
-/scratch/
+/.scratch/
 
 # Editor/OS junk (optional)
 *.swp
