@@ -113,7 +113,7 @@ User-data formats other than `#cloud-config` (shell scripts starting with `#!`, 
 
 ## Compiling
 
-Requires **Go 1.25** or later.
+Requires **Go 1.26** or later.
 
 ### Using Make (recommended)
 Running `make` builds the binary into `build/nocloud-init`.

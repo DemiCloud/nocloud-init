@@ -10,7 +10,7 @@ for it rather than agreeing passively.
 detects a CIDATA-labelled ISO 9660 device, mounts it, reads `user-data` and `network-config`, and
 applies system configuration deterministically.
 
-- Go 1.25, always `CGO_ENABLED=0`, Linux only (amd64, arm64). Single static binary from `cmd/nocloud-init/`.
+- Go 1.26, always `CGO_ENABLED=0`, Linux only (amd64, arm64). Single static binary from `cmd/nocloud-init/`.
 - Runs as root at boot, before `systemd-networkd`, as a `oneshot` service. With no CIDATA device it exits cleanly and changes nothing.
 - Actions: write networkd `.network`/`.link` files (network-config v1 and v2); update `/etc/resolv.conf` (skipped if a symlink); set hostname (`/etc/hostname` + `sethostname(2)`); update the `/etc/hosts` loopback entry; set a user password via `chpasswd -e` (expects a pre-hashed credential); generate SSH host keys via `ssh-keygen` when missing.
 

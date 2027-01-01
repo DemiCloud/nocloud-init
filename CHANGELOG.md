@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Building requires Go 1.26 or later.
 - Detailed documentation moved back into the README and `docs/workflow.md`.
 
 ## [1.3.0] - 2026-05-09
