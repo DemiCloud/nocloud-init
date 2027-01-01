@@ -1,5 +1,9 @@
 # nocloud-init
 
+[![CI](https://github.com/DemiCloud/nocloud-init/actions/workflows/ci.yml/badge.svg)](https://github.com/DemiCloud/nocloud-init/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/DemiCloud/nocloud-init)](https://github.com/DemiCloud/nocloud-init/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 ## Table of Contents
 - [Design Philosophy](#design-philosophy)
 - [Supported Features](#supported-features)
@@ -118,7 +122,7 @@ Running `make` builds the binary into `build/nocloud-init`.
 make          # development build → build/nocloud-init
 make test     # run tests
 make vet      # run go vet
-make release  # stripped multi-arch tarballs → dist/
+make release  # stripped multi-arch tarballs and SBOMs → dist/
 ```
 
 ### Using Go directly
@@ -176,3 +180,5 @@ To disable execution, create the standard cloud-init disable marker:
 ## Docs
 
 - [docs/workflow.md](docs/workflow.md) — Mermaid flowchart of the full boot-time execution path
+- [CHANGELOG.md](CHANGELOG.md) — Release history
+- [SECURITY.md](SECURITY.md) — Reporting vulnerabilities

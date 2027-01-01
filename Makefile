@@ -16,6 +16,9 @@ RELEASE_LDFLAGS := $(LDFLAGS) -s -w \
 	-X main.date=$(shell date -u +"%Y-%m-%dT%H:%M:%SZ") \
 	-X main.builtBy=$(BUILT_BY)
 
+# Writes a CycloneDX SBOM beside each release tarball
+CYCLONEDX ?= github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
+
 # Target platforms for `make release`
 PLATFORMS := linux/amd64 linux/arm64
 
@@ -40,7 +43,7 @@ vet: ## Run go vet static analysis
 install: build-release ## Build release binary for local system and install to $(DESTDIR)$(BINDIR) (default: /usr/local/sbin)
 	install -D -m 0755 build/$(NAME) $(DESTDIR)$(BINDIR)/$(NAME)
 
-release: clean ## Stripped, trimpath, multi-arch release tarballs → dist/
+release: clean ## Stripped, trimpath, multi-arch release tarballs and SBOMs → dist/
 	mkdir -p dist
 	@set -e; for platform in $(PLATFORMS); do \
 		OS=$$(echo $$platform | cut -d/ -f1); \
@@ -50,10 +53,12 @@ release: clean ## Stripped, trimpath, multi-arch release tarballs → dist/
 			-ldflags "$(RELEASE_LDFLAGS)" \
 			-o dist/$(NAME) ./cmd/nocloud-init/; \
 		tar -czf dist/$(NAME)_$(VERSION)_$${OS}_$${ARCH}.tar.gz -C dist $(NAME); \
+		go run $(CYCLONEDX) bin -json -licenses -noserial -version "$(VERSION)" \
+			-output dist/$(NAME)_$(VERSION)_$${OS}_$${ARCH}.cdx.json dist/$(NAME); \
 		rm dist/$(NAME); \
 	done
 	@echo "==> Checksums"
-	cd dist && sha256sum *.tar.gz > checksums.txt && cat checksums.txt
+	cd dist && sha256sum *.tar.gz *.cdx.json > checksums.txt && cat checksums.txt
 
 clean: ## Remove build/ and dist/
 	rm -rf build dist
