@@ -58,14 +58,14 @@ func TestParseCIDRAddress(t *testing.T) {
 		// invalid
 		{"not-an-address", "", 0, true},
 		{"192.0.2.10", "", 0, true},
-	// Invalid IP with valid CIDR prefix length.
-	{"999.999.999.999/24", "", 0, true},
-	// Valid IP with non-CIDR, non-dotted-netmask suffix.
-	{"192.0.2.10/not-a-mask", "", 0, true},
-	// Newline in the IP part of the netmask-notation fallback path must be
-	// rejected; previously parseCIDRAddress returned the raw string verbatim,
-	// allowing newline injection into generated .network files.
-	{"\nevil/255.255.255.0", "", 0, true},
+		// Invalid IP with valid CIDR prefix length.
+		{"999.999.999.999/24", "", 0, true},
+		// Valid IP with non-CIDR, non-dotted-netmask suffix.
+		{"192.0.2.10/not-a-mask", "", 0, true},
+		// Newline in the IP part of the netmask-notation fallback path must be
+		// rejected; previously parseCIDRAddress returned the raw string verbatim,
+		// allowing newline injection into generated .network files.
+		{"\nevil/255.255.255.0", "", 0, true},
 	}
 
 	for _, tt := range tests {
@@ -209,7 +209,9 @@ func TestGenerateSystemdNetworkConfig_V2Static(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "52:54:00:ab:cd:ef"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "52:54:00:ab:cd:ef"},
 				SetName:   "eth0",
 				Addresses: []string{"192.0.2.10/24"},
 				Gateway4:  "192.0.2.1",
@@ -250,7 +252,9 @@ func TestGenerateSystemdNetworkConfig_V2DHCP(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 			},
@@ -275,7 +279,9 @@ func TestGenerateSystemdNetworkConfig_V2SetNameFallback(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"enp3s0": {
-				Match: struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				DHCP4: true,
 			},
 		},
@@ -297,7 +303,9 @@ func TestGenerateSystemdNetworkConfig_V2MTU(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 				MTU:     9000,
@@ -322,7 +330,9 @@ func TestGenerateSystemdNetworkConfig_V2NoMTU(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 			},
@@ -345,7 +355,9 @@ func TestGenerateSystemdNetworkConfig_V2Optional(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:    struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName:  "eth0",
 				DHCP4:    true,
 				Optional: true,
@@ -369,7 +381,9 @@ func TestGenerateSystemdNetworkConfig_V2NotOptional(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 			},
@@ -507,7 +521,9 @@ func TestGenerateSystemdNetworkConfig_V2InvalidMAC(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "gg:hh:ii:jj:kk:ll"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "gg:hh:ii:jj:kk:ll"},
 				SetName: "eth0",
 				DHCP4:   true,
 			},
@@ -593,7 +609,9 @@ func TestGenerateSystemdNetworkConfig_V2InvalidInterfaceName(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"../evil": {
-				Match: struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				DHCP4: true,
 			},
 		},
@@ -613,7 +631,9 @@ func TestGenerateSystemdNetworkConfig_V2InvalidSetName(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "../../etc/cron.d/evil",
 				DHCP4:   true,
 			},
@@ -725,13 +745,17 @@ func TestGenerateSystemdNetworkConfig_V2DuplicateNameservers(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:       struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "52:54:00:11:22:33"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "52:54:00:11:22:33"},
 				SetName:     "eth0",
 				DHCP4:       true,
 				Nameservers: sharedNS,
 			},
 			"eth1": {
-				Match:       struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "52:54:00:44:55:66"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "52:54:00:44:55:66"},
 				SetName:     "eth1",
 				DHCP4:       true,
 				Nameservers: sharedNS,
@@ -875,7 +899,9 @@ func TestGenerateSystemdNetworkConfig_V2InvalidGateway4(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName:   "eth0",
 				Addresses: []string{"192.0.2.10/24"},
 				Gateway4:  "not-an-ip",
@@ -899,7 +925,9 @@ func TestGenerateSystemdNetworkConfig_V2StaticNoAddresses(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				// DHCP4 = false (default), Addresses = nil — must be rejected.
 			},
@@ -922,7 +950,9 @@ func TestGenerateSystemdNetworkConfig_V2InvalidNameserverAddress(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 				Nameservers: struct {
@@ -951,7 +981,9 @@ func TestGenerateSystemdNetworkConfig_V2InvalidSearchDomain(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 				Nameservers: struct {
@@ -1161,13 +1193,17 @@ func TestGenerateSystemdNetworkConfig_V2DuplicateSearchDomains(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:       struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "52:54:00:11:22:33"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "52:54:00:11:22:33"},
 				SetName:     "eth0",
 				DHCP4:       true,
 				Nameservers: sharedNS,
 			},
 			"eth1": {
-				Match:       struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "52:54:00:44:55:66"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "52:54:00:44:55:66"},
 				SetName:     "eth1",
 				DHCP4:       true,
 				Nameservers: sharedNS,
@@ -1298,7 +1334,9 @@ func TestGenerateSystemdNetworkConfig_V2MultipleAddresses(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "52:54:00:ab:cd:ef"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "52:54:00:ab:cd:ef"},
 				SetName:   "eth0",
 				Addresses: []string{"192.0.2.10/24", "198.51.100.10/24"},
 				Gateway4:  "192.0.2.1",
@@ -1360,7 +1398,9 @@ func TestGenerateSystemdNetworkConfig_V2DHCP6Only(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP6:   true,
 			},
@@ -1388,7 +1428,9 @@ func TestGenerateSystemdNetworkConfig_V2DHCPDualStack(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 				DHCP6:   true,
@@ -1416,7 +1458,9 @@ func TestGenerateSystemdNetworkConfig_V2Gateway6(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName:   "eth0",
 				Addresses: []string{"192.0.2.10/24"},
 				Gateway4:  "192.0.2.1",
@@ -1446,7 +1490,9 @@ func TestGenerateSystemdNetworkConfig_V2NoGateway6(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName:   "eth0",
 				Addresses: []string{"192.0.2.10/24"},
 				Gateway4:  "192.0.2.1",
@@ -1470,7 +1516,9 @@ func TestGenerateSystemdNetworkConfig_V2InvalidGateway6(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName:   "eth0",
 				Addresses: []string{"192.0.2.10/24"},
 				Gateway6:  "not-an-ip",
@@ -1631,7 +1679,7 @@ func TestGenerateV2NetworkConfigBond(t *testing.T) {
 		},
 		Bonds: map[string]types.NetworkConfigV2Bond{
 			"bond0": {
-				Interfaces: []string{"eth0", "eth1"},
+				Interfaces:              []string{"eth0", "eth1"},
 				NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{DHCP4: true},
 				Parameters: types.NetworkConfigV2BondParameters{
 					Mode:               "active-backup",
@@ -1830,7 +1878,9 @@ func TestGenerateSystemdNetworkConfig_V2Routes(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:     struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName:   "eth0",
 				Addresses: []string{"192.0.2.10/24"},
 				Routes: []types.NetworkConfigV2Route{
@@ -1864,7 +1914,9 @@ func TestGenerateSystemdNetworkConfig_V2RoutesInvalidDest(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 				Routes:  []types.NetworkConfigV2Route{{To: "not-a-cidr", Via: "192.0.2.1"}},
@@ -1888,7 +1940,9 @@ func TestGenerateSystemdNetworkConfig_V2RoutesInvalidGateway(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match:   struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 				SetName: "eth0",
 				DHCP4:   true,
 				Routes:  []types.NetworkConfigV2Route{{To: "", Via: "not-an-ip"}},
@@ -1916,7 +1970,9 @@ func TestGenerateSystemdNetworkConfig_V2Bridge(t *testing.T) {
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
 			"eth0": {
-				Match: struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"},
+				Match: struct {
+					MACAddress string `yaml:"macaddress" json:"macaddress"`
+				}{MACAddress: "aa:bb:cc:dd:ee:ff"},
 			},
 		},
 		Bridges: map[string]types.NetworkConfigV2Bridge{
@@ -1966,7 +2022,9 @@ func TestGenerateSystemdNetworkConfig_V2BridgeDHCP(t *testing.T) {
 	config := types.NetworkConfig{
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
-			"eth0": {Match: struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"}},
+			"eth0": {Match: struct {
+				MACAddress string `yaml:"macaddress" json:"macaddress"`
+			}{MACAddress: "aa:bb:cc:dd:ee:ff"}},
 		},
 		Bridges: map[string]types.NetworkConfigV2Bridge{
 			"br0": {
@@ -2000,12 +2058,14 @@ func TestGenerateSystemdNetworkConfig_V2BridgeSTPFalse(t *testing.T) {
 	config := types.NetworkConfig{
 		Version: 2,
 		Ethernets: map[string]types.NetworkConfigV2Ethernet{
-			"eth0": {Match: struct{ MACAddress string `yaml:"macaddress" json:"macaddress"` }{MACAddress: "aa:bb:cc:dd:ee:ff"}},
+			"eth0": {Match: struct {
+				MACAddress string `yaml:"macaddress" json:"macaddress"`
+			}{MACAddress: "aa:bb:cc:dd:ee:ff"}},
 		},
 		Bridges: map[string]types.NetworkConfigV2Bridge{
 			"br0": {
-				Interfaces: []string{"eth0"},
-				Parameters: types.NetworkConfigV2BridgeParameters{STP: &stpOff},
+				Interfaces:              []string{"eth0"},
+				Parameters:              types.NetworkConfigV2BridgeParameters{STP: &stpOff},
 				NetworkConfigV2Ethernet: types.NetworkConfigV2Ethernet{DHCP4: true},
 			},
 		},

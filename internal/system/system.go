@@ -16,11 +16,9 @@ import (
 	"strconv"
 	"strings"
 
-	"golang.org/x/sys/unix"
 	"github.com/demicloud/nocloud-init/internal/types"
+	"golang.org/x/sys/unix"
 )
-
-
 
 func IsValidHostname(s string) bool {
 	if len(s) == 0 || len(s) > 253 {

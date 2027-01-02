@@ -584,7 +584,8 @@ func TestUnmarshalMetaData(t *testing.T) {
 	}
 }
 
-func mustReadFile(t *testing.T, path string) string {	t.Helper()
+func mustReadFile(t *testing.T, path string) string {
+	t.Helper()
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("failed to read testdata file %q: %v", path, err)

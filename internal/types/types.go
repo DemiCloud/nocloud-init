@@ -197,22 +197,22 @@ func (u *UserGroupList) UnmarshalJSON(data []byte) error {
 // UserEntry describes a single user to create from the users cloud-config list.
 // The special name "default" is recognized and skipped.
 type UserEntry struct {
-	Name              string        `yaml:"name" json:"name"`
-	Gecos             string        `yaml:"gecos" json:"gecos"`
-	Groups            UserGroupList `yaml:"groups" json:"groups"`
-	Shell             string        `yaml:"shell" json:"shell"`
+	Name   string        `yaml:"name" json:"name"`
+	Gecos  string        `yaml:"gecos" json:"gecos"`
+	Groups UserGroupList `yaml:"groups" json:"groups"`
+	Shell  string        `yaml:"shell" json:"shell"`
 	// HashedPasswd is a pre-hashed crypt(3) string (e.g. "$6$...").
-	HashedPasswd      string        `yaml:"hashed_passwd" json:"hashed_passwd"`
+	HashedPasswd string `yaml:"hashed_passwd" json:"hashed_passwd"`
 	// LockPasswd locks the account after creation when true.
-	LockPasswd        bool          `yaml:"lock_passwd" json:"lock_passwd"`
+	LockPasswd bool `yaml:"lock_passwd" json:"lock_passwd"`
 	// NoCreateHome skips home directory creation.
-	NoCreateHome      bool          `yaml:"no_create_home" json:"no_create_home"`
+	NoCreateHome bool `yaml:"no_create_home" json:"no_create_home"`
 	// System creates the user as a system account.
-	System            bool          `yaml:"system" json:"system"`
+	System bool `yaml:"system" json:"system"`
 	// Sudo is the rule written to /etc/sudoers.d/<name>. Empty means no rule.
-	Sudo              string        `yaml:"sudo" json:"sudo"`
+	Sudo string `yaml:"sudo" json:"sudo"`
 	// SSHAuthorizedKeys are public keys installed for this user.
-	SSHAuthorizedKeys []string      `yaml:"ssh_authorized_keys" json:"ssh_authorized_keys"`
+	SSHAuthorizedKeys []string `yaml:"ssh_authorized_keys" json:"ssh_authorized_keys"`
 }
 
 // UserList is the parsed form of the users cloud-config key.
@@ -327,12 +327,12 @@ type UserData struct {
 // NetworkConfig supports both NoCloud network-config v1 and v2 formats.
 // Only one of Config (v1) or Ethernets (v2) will be populated depending on Version.
 type NetworkConfig struct {
-	Version   int                               `yaml:"version" json:"version"`
-	Config    []NetworkConfigV1Entry            `yaml:"config" json:"config"`              // v1
+	Version   int                                `yaml:"version" json:"version"`
+	Config    []NetworkConfigV1Entry             `yaml:"config" json:"config"`       // v1
 	Ethernets map[string]NetworkConfigV2Ethernet `yaml:"ethernets" json:"ethernets"` // v2
-	VLANs     map[string]NetworkConfigV2VLAN    `yaml:"vlans" json:"vlans"`         // v2
-	Bonds     map[string]NetworkConfigV2Bond    `yaml:"bonds" json:"bonds"`         // v2
-	Bridges   map[string]NetworkConfigV2Bridge `yaml:"bridges" json:"bridges"`     // v2
+	VLANs     map[string]NetworkConfigV2VLAN     `yaml:"vlans" json:"vlans"`         // v2
+	Bonds     map[string]NetworkConfigV2Bond     `yaml:"bonds" json:"bonds"`         // v2
+	Bridges   map[string]NetworkConfigV2Bridge   `yaml:"bridges" json:"bridges"`     // v2
 }
 
 // NetworkConfigV2Route describes a static route entry in a v2 network-config.
@@ -349,8 +349,8 @@ type NetworkConfigV2Route struct {
 // entry. All common per-device properties (addresses, dhcp4, dhcp6, etc.) are
 // inherited from NetworkConfigV2Ethernet via embedding.
 type NetworkConfigV2VLAN struct {
-	ID   int    `yaml:"id" json:"id"`
-	Link string `yaml:"link" json:"link"`
+	ID                      int    `yaml:"id" json:"id"`
+	Link                    string `yaml:"link" json:"link"`
 	NetworkConfigV2Ethernet `yaml:",inline" json:",inline"`
 }
 
@@ -373,20 +373,20 @@ type NetworkConfigV2BondParameters struct {
 // All common per-device properties (addresses, dhcp4, dhcp6, etc.) are
 // inherited from NetworkConfigV2Ethernet via embedding.
 type NetworkConfigV2Bond struct {
-	Interfaces []string                       `yaml:"interfaces" json:"interfaces"`
-	Parameters NetworkConfigV2BondParameters  `yaml:"parameters" json:"parameters"`
+	Interfaces              []string                      `yaml:"interfaces" json:"interfaces"`
+	Parameters              NetworkConfigV2BondParameters `yaml:"parameters" json:"parameters"`
 	NetworkConfigV2Ethernet `yaml:",inline" json:",inline"`
 }
 
 // NetworkConfigV2BridgeParameters holds optional bridge configuration.
 // Fields map directly to the [Bridge] section of a systemd-networkd .netdev file.
 type NetworkConfigV2BridgeParameters struct {
-	STP          *bool  `yaml:"stp" json:"stp"`
-	ForwardDelay int    `yaml:"forward-delay" json:"forward-delay"`
-	HelloTime    int    `yaml:"hello-time" json:"hello-time"`
-	MaxAge       int    `yaml:"max-age" json:"max-age"`
-	AgeingTime   int    `yaml:"ageing-time" json:"ageing-time"`
-	Priority     int    `yaml:"priority" json:"priority"`
+	STP          *bool `yaml:"stp" json:"stp"`
+	ForwardDelay int   `yaml:"forward-delay" json:"forward-delay"`
+	HelloTime    int   `yaml:"hello-time" json:"hello-time"`
+	MaxAge       int   `yaml:"max-age" json:"max-age"`
+	AgeingTime   int   `yaml:"ageing-time" json:"ageing-time"`
+	Priority     int   `yaml:"priority" json:"priority"`
 }
 
 // NetworkConfigV2Bridge describes a bridge interface in a v2 network-config.
@@ -395,29 +395,29 @@ type NetworkConfigV2BridgeParameters struct {
 // All common per-device properties (addresses, dhcp4, dhcp6, etc.) are
 // inherited from NetworkConfigV2Ethernet via embedding.
 type NetworkConfigV2Bridge struct {
-	Interfaces []string                        `yaml:"interfaces" json:"interfaces"`
-	Parameters NetworkConfigV2BridgeParameters `yaml:"parameters" json:"parameters"`
+	Interfaces              []string                        `yaml:"interfaces" json:"interfaces"`
+	Parameters              NetworkConfigV2BridgeParameters `yaml:"parameters" json:"parameters"`
 	NetworkConfigV2Ethernet `yaml:",inline" json:",inline"`
 }
 
 // NetworkConfigV1Entry is a single entry in a v1 network-config.
 // Type is one of "physical" or "nameserver".
 type NetworkConfigV1Entry struct {
-	Type       string                 `yaml:"type" json:"type"`
-	Name       string                 `yaml:"name" json:"name"`
-	MacAddress string                 `yaml:"mac_address" json:"mac_address"`
+	Type       string                  `yaml:"type" json:"type"`
+	Name       string                  `yaml:"name" json:"name"`
+	MacAddress string                  `yaml:"mac_address" json:"mac_address"`
 	Subnets    []NetworkConfigV1Subnet `yaml:"subnets" json:"subnets"`
-	Address    []string               `yaml:"address" json:"address"`
-	Search     []string               `yaml:"search" json:"search"`
+	Address    []string                `yaml:"address" json:"address"`
+	Search     []string                `yaml:"search" json:"search"`
 }
 
 type NetworkConfigV1Subnet struct {
-	Type             string   `yaml:"type" json:"type"`
-	Address          string   `yaml:"address" json:"address"`
-	Netmask          string   `yaml:"netmask" json:"netmask"`
-	Gateway          string   `yaml:"gateway" json:"gateway"`
-	DNSNameservers   []string `yaml:"dns_nameservers" json:"dns_nameservers"`
-	DNSSearch        []string `yaml:"dns_search" json:"dns_search"`
+	Type           string   `yaml:"type" json:"type"`
+	Address        string   `yaml:"address" json:"address"`
+	Netmask        string   `yaml:"netmask" json:"netmask"`
+	Gateway        string   `yaml:"gateway" json:"gateway"`
+	DNSNameservers []string `yaml:"dns_nameservers" json:"dns_nameservers"`
+	DNSSearch      []string `yaml:"dns_search" json:"dns_search"`
 }
 
 // NetworkConfigV2Ethernet is an entry in a v2 network-config ethernets map.
@@ -427,13 +427,13 @@ type NetworkConfigV2Ethernet struct {
 	Match struct {
 		MACAddress string `yaml:"macaddress" json:"macaddress"`
 	} `yaml:"match" json:"match"`
-	SetName     string   `yaml:"set-name" json:"set-name"`
-	Addresses   []string `yaml:"addresses" json:"addresses"`
-	Gateway4    string   `yaml:"gateway4" json:"gateway4"`
-	Gateway6    string   `yaml:"gateway6" json:"gateway6"`
-	DHCP4       bool     `yaml:"dhcp4" json:"dhcp4"`
-	DHCP6       bool     `yaml:"dhcp6" json:"dhcp6"`
-	Optional    bool     `yaml:"optional" json:"optional"`
+	SetName     string                 `yaml:"set-name" json:"set-name"`
+	Addresses   []string               `yaml:"addresses" json:"addresses"`
+	Gateway4    string                 `yaml:"gateway4" json:"gateway4"`
+	Gateway6    string                 `yaml:"gateway6" json:"gateway6"`
+	DHCP4       bool                   `yaml:"dhcp4" json:"dhcp4"`
+	DHCP6       bool                   `yaml:"dhcp6" json:"dhcp6"`
+	Optional    bool                   `yaml:"optional" json:"optional"`
 	MTU         int                    `yaml:"mtu" json:"mtu"`
 	Routes      []NetworkConfigV2Route `yaml:"routes" json:"routes"`
 	Nameservers struct {

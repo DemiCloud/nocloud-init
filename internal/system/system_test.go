@@ -66,11 +66,11 @@ func TestIsValidHashedPassword(t *testing.T) {
 		want  bool
 	}{
 		// valid crypt(3) hashes
-		{"$6$rounds=5000$salt$longhash", true},        // SHA-512
-		{"$5$salt$hash", true},                        // SHA-256
-		{"$y$j9T$salt$hash", true},                    // yescrypt
-		{"$2b$12$saltandhash", true},                  // bcrypt
-		{"$1$salt$hash", true},                        // MD5 (legacy)
+		{"$6$rounds=5000$salt$longhash", true}, // SHA-512
+		{"$5$salt$hash", true},                 // SHA-256
+		{"$y$j9T$salt$hash", true},             // yescrypt
+		{"$2b$12$saltandhash", true},           // bcrypt
+		{"$1$salt$hash", true},                 // MD5 (legacy)
 		// invalid: plaintext
 		{"password", false},
 		{"", false},
@@ -94,11 +94,11 @@ func TestIsValidHashedPassword(t *testing.T) {
 
 func TestUpdateHostsFile(t *testing.T) {
 	tests := []struct {
-		name          string
-		initialHosts  string
-		userData      types.UserData
-		wantContains  []string
-		wantAbsent    []string
+		name         string
+		initialHosts string
+		userData     types.UserData
+		wantContains []string
+		wantAbsent   []string
 	}{
 		{
 			name: "adds loopback entry when manage_etc_hosts is true",
@@ -614,10 +614,10 @@ func TestIsValidNTPServer(t *testing.T) {
 		{strings.Repeat("a", 253), true},
 		// invalid
 		{"", false},
-		{"ntp server", false}, // space
-		{"ntp\tserver", false}, // tab
-		{"ntp\nserver", false}, // newline
-		{"ntp\x00server", false}, // null byte
+		{"ntp server", false},             // space
+		{"ntp\tserver", false},            // tab
+		{"ntp\nserver", false},            // newline
+		{"ntp\x00server", false},          // null byte
 		{strings.Repeat("a", 254), false}, // too long
 	}
 	for _, tt := range tests {
@@ -848,7 +848,7 @@ func TestWriteFiles(t *testing.T) {
 	tests := []struct {
 		name        string
 		files       []types.WriteFile
-		wantContent map[string]string   // relative path → expected content
+		wantContent map[string]string // relative path → expected content
 		wantPerm    map[string]os.FileMode
 		wantErr     bool
 	}{
@@ -1210,11 +1210,11 @@ func TestIsValidTimezone(t *testing.T) {
 		{"Etc/GMT+5", true},
 		// invalid
 		{"", false},
-		{"/UTC", false},               // absolute path
-		{"../etc/passwd", false},      // traversal
-		{"America//New_York", false},  // double slash → empty component
+		{"/UTC", false},                  // absolute path
+		{"../etc/passwd", false},         // traversal
+		{"America//New_York", false},     // double slash → empty component
 		{strings.Repeat("a", 65), false}, // too long
-		{"UTC\x00evil", false},        // null byte
+		{"UTC\x00evil", false},           // null byte
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
