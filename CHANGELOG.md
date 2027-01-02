@@ -15,6 +15,18 @@ All notable changes to this project are documented here. The format follows
 - Building requires Go 1.26 or later.
 - Detailed documentation moved back into the README and `docs/workflow.md`.
 
+### Fixed
+
+- The service now pulls in `network-pre.target`; before, it only started if
+  another unit did. Run `nocloud-init --install` again after upgrading.
+- The service waits for device probing, so a late CIDATA drive is not skipped.
+- `network-config` is applied before `user-data`, so a failure there no longer
+  leaves the network unchanged.
+- Nameservers and search domains are written to the `.network` files, so they
+  apply when `/etc/resolv.conf` belongs to systemd-resolved.
+- Static IPv6 subnets in version 1 `network-config` are accepted, also beside
+  DHCP.
+
 ## [1.3.0] - 2026-05-09
 
 ### Added
