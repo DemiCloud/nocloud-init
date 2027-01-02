@@ -32,7 +32,8 @@ func IsValidHostname(s string) bool {
 			return false
 		}
 		for _, c := range label {
-			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+			alnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+			if !alnum && c != '-' {
 				return false
 			}
 		}
@@ -72,15 +73,15 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	defer os.Remove(tmpName) //nolint:errcheck
 
 	if err := tmp.Chmod(perm); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to chmod temp file for %s: %w", path, err)
 	}
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to write temp file for %s: %w", path, err)
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to sync temp file for %s: %w", path, err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -117,7 +118,8 @@ func IsValidHashedPassword(s string) bool {
 	}
 	id := rest[:end]
 	for _, c := range id {
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+		alnum := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		if !alnum {
 			return false
 		}
 	}
@@ -156,7 +158,7 @@ func updateHostsFileAt(hostsPath string, userData types.UserData) error {
 	if err != nil {
 		return fmt.Errorf("failed to open %s: %w", hostsPath, err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	var lines []string
 	scanner := bufio.NewScanner(file)
@@ -187,20 +189,20 @@ func updateHostsFileAt(hostsPath string, userData types.UserData) error {
 	defer os.Remove(tmpName) //nolint:errcheck
 
 	if err := tmp.Chmod(0644); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to chmod temp hosts file: %w", err)
 	}
 
 	writer := bufio.NewWriter(tmp)
 	for _, line := range lines {
-		fmt.Fprintln(writer, line)
+		_, _ = fmt.Fprintln(writer, line) // Flush reports write errors
 	}
 	if err := writer.Flush(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to write temp hosts file: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to sync temp hosts file: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -262,7 +264,7 @@ func decodeWriteFileContent(content, encoding string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("gzip reader: %w", err)
 		}
-		defer r.Close()
+		defer func() { _ = r.Close() }()
 		out, err := io.ReadAll(r)
 		if err != nil {
 			return nil, fmt.Errorf("gzip decompress: %w", err)
@@ -545,12 +547,13 @@ func IsValidLinuxName(s string) bool {
 	}
 	for i, c := range s {
 		if i == 0 {
-			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_') {
+			alpha := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+			if !alpha && c != '_' {
 				return false
 			}
 		} else {
-			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-				(c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') {
+			alnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+			if !alnum && c != '-' && c != '_' && c != '.' {
 				return false
 			}
 		}
@@ -778,7 +781,7 @@ func setTimezoneAt(tz, zoneinfoDir, localtimePath, etcTimezonePath string) error
 		return fmt.Errorf("failed to create temp file for localtime: %w", err)
 	}
 	tmpName := tmp.Name()
-	tmp.Close()
+	_ = tmp.Close()
 	// Remove the placeholder file so we can create a symlink at that path.
 	if err := os.Remove(tmpName); err != nil {
 		return fmt.Errorf("failed to remove temp placeholder: %w", err)
@@ -832,7 +835,7 @@ func parseChronyConfdir(configPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())

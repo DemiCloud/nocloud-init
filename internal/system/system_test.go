@@ -188,7 +188,7 @@ func TestUpdateHostsFile(t *testing.T) {
 			if _, err := f.WriteString(tt.initialHosts); err != nil {
 				t.Fatalf("failed to write initial hosts: %v", err)
 			}
-			f.Close()
+			_ = f.Close()
 
 			if err := updateHostsFileAt(f.Name(), tt.userData); err != nil {
 				t.Fatalf("updateHostsFileAt() error = %v", err)
@@ -300,7 +300,7 @@ func TestUpdateHostsFile_Permissions(t *testing.T) {
 	if _, err := f.WriteString("127.0.0.1 localhost\n"); err != nil {
 		t.Fatalf("failed to write initial hosts: %v", err)
 	}
-	f.Close()
+	_ = f.Close()
 
 	ud := types.UserData{ManageEtcHosts: true, Hostname: "myhost"}
 	if err := updateHostsFileAt(f.Name(), ud); err != nil {
@@ -676,7 +676,7 @@ func TestParseChronyConfdir(t *testing.T) {
 			if _, err := f.WriteString(tt.content); err != nil {
 				t.Fatal(err)
 			}
-			f.Close()
+			_ = f.Close()
 
 			got, err := parseChronyConfdir(f.Name())
 			if (err != nil) != tt.wantErr {

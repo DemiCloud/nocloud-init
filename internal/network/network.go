@@ -98,15 +98,15 @@ func writeFileBytes(path string, data []byte) error {
 	defer os.Remove(tmpName) //nolint:errcheck
 
 	if err := tmp.Chmod(0644); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to chmod temp file for %s: %w", path, err)
 	}
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to write temp file for %s: %w", path, err)
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("failed to sync %s: %w", path, err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -204,9 +204,6 @@ Kind=vlan
 
 [VLAN]
 Id={{.ID}}
-`
-
-const networkVLANMemberTemplate = `VLAN={{.VLANName}}
 `
 
 const netdevBondTemplate = `[NetDev]
