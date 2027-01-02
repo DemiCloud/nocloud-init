@@ -172,6 +172,11 @@ Options:
 			slog.Error("failed to generate systemd-networkd config", "error", err)
 			os.Exit(1)
 		}
+		// .link files only take effect when udev next adds the device, so
+		// rename now, before networkd starts.
+		if err := network.RenameInterfaces(networkConfig); err != nil {
+			slog.Warn("failed to rename interfaces; .link files apply on the next boot", "error", err)
+		}
 	} else {
 		slog.Info("no network-config found, skipping", "path", networkConfigPath)
 	}

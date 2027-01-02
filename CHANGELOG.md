@@ -26,6 +26,10 @@ All notable changes to this project are documented here. The format follows
   apply when `/etc/resolv.conf` belongs to systemd-resolved.
 - Static IPv6 subnets in version 1 `network-config` are accepted, also beside
   DHCP.
+- NICs are renamed (`set-name`) before networkd starts, not on the next boot.
+  The service now has `CAP_NET_ADMIN` and no longer uses `PrivateNetwork=`.
+- Bond and bridge members with `set-name` get a `.link` file and are renamed;
+  before, they were never attached.
 
 ## [1.3.0] - 2026-05-09
 

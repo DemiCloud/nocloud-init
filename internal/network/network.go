@@ -438,6 +438,26 @@ func generateSystemdNetworkConfigTo(config types.NetworkConfig, networkDir, reso
 	}
 }
 
+// writeMemberLink writes the .link file for a bond or bridge member, so that
+// udev gives it the name its .network file matches on.
+func writeMemberLink(networkDir string, tmpl *template.Template, name, mac string) error {
+	if mac == "" {
+		return nil
+	}
+	if !isValidInterfaceName(name) || !isValidMACAddress(mac) {
+		return fmt.Errorf("invalid member interface %q with MAC %q", name, mac)
+	}
+	path := filepath.Join(networkDir, "10-cloud-init-"+name+".link")
+	data := struct {
+		MacAddress string
+		Name       string
+	}{MacAddress: mac, Name: name}
+	if err := writeNetworkFile(path, tmpl, data); err != nil {
+		return fmt.Errorf("failed to write link config for %s: %w", name, err)
+	}
+	return nil
+}
+
 func generateV1NetworkConfig(config types.NetworkConfig, networkDir, resolvPath string) error {
 	networkTmpl, err := template.New("networkConfig").Parse(networkConfigTemplate)
 	if err != nil {
@@ -924,6 +944,9 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 				if eth, ok := config.Ethernets[memberKey]; ok && eth.SetName != "" {
 					memberName = eth.SetName
 				}
+				if err := writeMemberLink(networkDir, linkTmpl, memberName, config.Ethernets[memberKey].Match.MACAddress); err != nil {
+					return fmt.Errorf("bond %s: %w", bondName, err)
+				}
 				memberPath := filepath.Join(networkDir, "10-cloud-init-"+memberName+"-bond.network")
 				memberData := struct {
 					MemberName string
@@ -1046,6 +1069,9 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 				memberName := memberKey
 				if eth, ok := config.Ethernets[memberKey]; ok && eth.SetName != "" {
 					memberName = eth.SetName
+				}
+				if err := writeMemberLink(networkDir, linkTmpl, memberName, config.Ethernets[memberKey].Match.MACAddress); err != nil {
+					return fmt.Errorf("bridge %s: %w", bridgeName, err)
 				}
 				memberPath := filepath.Join(networkDir, "10-cloud-init-"+memberName+"-bridge.network")
 				memberData := struct {

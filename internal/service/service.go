@@ -65,13 +65,14 @@ ProtectKernelTunables=yes
 
 # Capability hardening — explicit allowlist restricted to what this service needs:
 #   CAP_SYS_ADMIN     mount(2), umount(2), sethostname(2)
+#   CAP_NET_ADMIN     rename network interfaces (set-name)
 #   CAP_CHOWN         set ownership of files written to /etc
 #   CAP_DAC_OVERRIDE  write to files not owned by running user
 #   CAP_FOWNER        bypass owner checks (chmod, utimes) on /etc files
 #   CAP_SETGID        chpasswd subprocess may adjust group identity
 #   CAP_SETUID        chpasswd subprocess may adjust user identity
 #   CAP_SETPCAP       capability manipulation in child processes
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETGID CAP_SETUID CAP_SETPCAP
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_ADMIN CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETGID CAP_SETUID CAP_SETPCAP
 
 # Hostname — intentionally changed via sethostname(2); must not be restricted.
 ProtectHostname=no
@@ -79,8 +80,8 @@ ProtectHostname=no
 # Devices — block device access required for CIDATA ISO mount; cannot restrict.
 PrivateDevices=no
 
-# Network — all operations are purely local; no sockets of any kind are needed.
-PrivateNetwork=yes
+# Network — no traffic. Interfaces are renamed with an ioctl on an AF_UNIX
+# socket, which needs the host network namespace (no PrivateNetwork=).
 RestrictAddressFamilies=AF_UNIX
 IPAddressDeny=any
 

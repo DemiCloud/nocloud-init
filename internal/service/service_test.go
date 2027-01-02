@@ -18,3 +18,12 @@ func TestUnitTemplateOrdering(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitTemplateCanRenameInterfaces(t *testing.T) {
+	if strings.Contains(systemdServiceTemplate, "\nPrivateNetwork=") {
+		t.Error("PrivateNetwork hides the host interfaces")
+	}
+	if !strings.Contains(systemdServiceTemplate, " CAP_NET_ADMIN ") {
+		t.Error("CAP_NET_ADMIN is required to rename interfaces")
+	}
+}
