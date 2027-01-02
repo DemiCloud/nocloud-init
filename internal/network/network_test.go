@@ -2017,3 +2017,41 @@ func TestGenerateSystemdNetworkConfig_V2BridgeSTPFalse(t *testing.T) {
 
 	assertFileContains(t, filepath.Join(dir, "10-cloud-init-br0.netdev"), "STP=no")
 }
+
+func TestNetworkFileDNSAndStatic6(t *testing.T) {
+	var config types.NetworkConfig
+	config.Version = 1
+	input := []byte(`version: 1
+config:
+  - type: physical
+    name: eth0
+    mac_address: "02:00:00:00:00:01"
+    subnets:
+      - type: dhcp4
+      - type: static6
+        address: "2001:db8::10/64"
+        gateway: "2001:db8::1"
+  - type: nameserver
+    address: ["192.0.2.53"]
+    search: ["example.com"]
+`)
+	if err := types.UnmarshalNetworkConfig(input, &config, true); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := generateSystemdNetworkConfigTo(config, dir, filepath.Join(dir, "resolv.conf")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "10-cloud-init-eth0.network"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"DHCP=ipv4\n", "Address=2001:db8::10/64\n", "Gateway=2001:db8::1\n",
+		"DNS=192.0.2.53\n", "Domains=example.com\n",
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}

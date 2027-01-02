@@ -147,13 +147,18 @@ DHCP=yes
 DHCP=ipv4
 {{- else if .DHCP6}}
 DHCP=ipv6
-{{- else}}
+{{- end}}
 {{- range .Addresses}}
 Address={{.}}
 {{- end}}
 {{- if .Gateway}}
 Gateway={{.Gateway}}
 {{- end}}
+{{- range .DNS}}
+DNS={{.}}
+{{- end}}
+{{- if .Domains}}
+Domains={{.Domains}}
 {{- end}}
 {{- if .Optional}}
 RequiredForOnline=no
@@ -275,6 +280,48 @@ Name={{.MemberName}}
 [Network]
 Bridge={{.BridgeName}}
 `
+
+// networkFileData is the input to networkConfigTemplate.
+type networkFileData struct {
+	Addresses  []string
+	MacAddress string
+	Name       string
+	Gateway    string
+	Gateway6   string
+	DHCP4      bool
+	DHCP6      bool
+	Optional   bool
+	MTU        int
+	VLANs      []string
+	Routes     []types.NetworkConfigV2Route
+	DNS        []string
+	Domains    string // space separated
+}
+
+// setDNS validates nameservers and search domains and adds them to d.  They are
+// what systemd-resolved reads when /etc/resolv.conf is its stub symlink.
+func (d *networkFileData) setDNS(nameservers, searchDomains []string) error {
+	if err := validateDNS(nameservers, searchDomains); err != nil {
+		return err
+	}
+	d.DNS = deduplicateStrings(nameservers)
+	d.Domains = strings.Join(deduplicateStrings(searchDomains), " ")
+	return nil
+}
+
+func validateDNS(nameservers, searchDomains []string) error {
+	for _, ns := range nameservers {
+		if !isValidIPAddress(ns) {
+			return fmt.Errorf("invalid nameserver address %q", ns)
+		}
+	}
+	for _, sd := range searchDomains {
+		if !isValidDomain(sd) {
+			return fmt.Errorf("invalid search domain %q", sd)
+		}
+	}
+	return nil
+}
 
 func netmaskToCIDR(netmask string) (int, error) {
 	ip := net.ParseIP(netmask)
@@ -401,14 +448,15 @@ func generateV1NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 		return fmt.Errorf("failed to parse link template: %v", err)
 	}
 
-	var nameservers []string
-	var searchDomains []string
+	var globalDNS, globalSearch []string
 	for _, entry := range config.Config {
 		if entry.Type == "nameserver" {
-			nameservers = append(nameservers, entry.Address...)
-			searchDomains = append(searchDomains, entry.Search...)
+			globalDNS = append(globalDNS, entry.Address...)
+			globalSearch = append(globalSearch, entry.Search...)
 		}
 	}
+	nameservers := append([]string(nil), globalDNS...)
+	searchDomains := append([]string(nil), globalSearch...)
 
 	for _, entry := range config.Config {
 		if entry.Type != "physical" {
@@ -435,49 +483,62 @@ func generateV1NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 		}
 
 		var addresses []string
-		var gateway string
-		if !useDHCP4 && !useDHCP6 {
-			for _, subnet := range entry.Subnets {
-				cidr, err := netmaskToCIDR(subnet.Netmask)
-				if err != nil {
-					return fmt.Errorf("failed to convert netmask to CIDR for %s: %v", entry.Name, err)
-				}
-				if !isValidIPAddress(subnet.Address) {
-					return fmt.Errorf("interface %s: invalid address %q", entry.Name, subnet.Address)
-				}
-				if subnet.Gateway != "" && !isValidIPAddress(subnet.Gateway) {
-					return fmt.Errorf("interface %s: invalid gateway %q", entry.Name, subnet.Gateway)
-				}
-				addresses = append(addresses, fmt.Sprintf("%s/%d", subnet.Address, cidr))
-				if gateway == "" && subnet.Gateway != "" {
-					gateway = subnet.Gateway
-				}
-				// Per-subnet DNS overrides the global nameserver entries.
-				nameservers = append(nameservers, subnet.DNSNameservers...)
-				searchDomains = append(searchDomains, subnet.DNSSearch...)
+		var gateway, gateway6 string
+		ifaceDNS := append([]string(nil), globalDNS...)
+		ifaceSearch := append([]string(nil), globalSearch...)
+		for _, subnet := range entry.Subnets {
+			switch subnet.Type {
+			case "dhcp4", "dhcp6", "ipv6_slaac":
+				continue
 			}
+			var ip string
+			var prefix int
+			var err error
+			if subnet.Netmask == "" {
+				ip, prefix, err = parseCIDRAddress(subnet.Address)
+			} else {
+				ip = subnet.Address
+				prefix, err = netmaskToCIDR(subnet.Netmask)
+			}
+			if err != nil {
+				return fmt.Errorf("interface %s: %v", entry.Name, err)
+			}
+			if !isValidIPAddress(ip) {
+				return fmt.Errorf("interface %s: invalid address %q", entry.Name, subnet.Address)
+			}
+			addresses = append(addresses, fmt.Sprintf("%s/%d", ip, prefix))
+			if subnet.Gateway != "" {
+				gw := net.ParseIP(subnet.Gateway)
+				switch {
+				case gw == nil:
+					return fmt.Errorf("interface %s: invalid gateway %q", entry.Name, subnet.Gateway)
+				case gw.To4() != nil && gateway == "":
+					gateway = subnet.Gateway
+				case gw.To4() == nil && gateway6 == "":
+					gateway6 = subnet.Gateway
+				}
+			}
+			ifaceDNS = append(ifaceDNS, subnet.DNSNameservers...)
+			ifaceSearch = append(ifaceSearch, subnet.DNSSearch...)
+		}
+		// Per-subnet DNS also goes into resolv.conf.
+		for _, subnet := range entry.Subnets {
+			nameservers = append(nameservers, subnet.DNSNameservers...)
+			searchDomains = append(searchDomains, subnet.DNSSearch...)
 		}
 
 		networkFilePath := filepath.Join(networkDir, "10-cloud-init-"+entry.Name+".network")
-		networkData := struct {
-			Addresses  []string
-			MacAddress string
-			Name       string
-			Gateway    string
-			Gateway6   string
-			DHCP4      bool
-			DHCP6      bool
-			Optional   bool
-			MTU        int
-			VLANs      []string
-			Routes     []types.NetworkConfigV2Route
-		}{
+		networkData := networkFileData{
 			Addresses:  addresses,
 			MacAddress: entry.MacAddress,
 			Name:       entry.Name,
 			Gateway:    gateway,
+			Gateway6:   gateway6,
 			DHCP4:      useDHCP4,
 			DHCP6:      useDHCP6,
+		}
+		if err := networkData.setDNS(ifaceDNS, ifaceSearch); err != nil {
+			return fmt.Errorf("interface %s: %w", entry.Name, err)
 		}
 		if err := writeNetworkFile(networkFilePath, networkTmpl, networkData); err != nil {
 			return fmt.Errorf("failed to write network config for %s: %v", entry.Name, err)
@@ -641,19 +702,7 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 		}
 
 		networkFilePath := filepath.Join(networkDir, "10-cloud-init-"+ifaceName+".network")
-		networkData := struct {
-			Addresses  []string
-			MacAddress string
-			Name       string
-			Gateway    string
-			Gateway6   string
-			DHCP4      bool
-			DHCP6      bool
-			Optional   bool
-			MTU        int
-			VLANs      []string
-			Routes     []types.NetworkConfigV2Route
-		}{
+		networkData := networkFileData{
 			Addresses:  addresses,
 			MacAddress: eth.Match.MACAddress,
 			Name:       ifaceName,
@@ -665,6 +714,9 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 			MTU:        eth.MTU,
 			VLANs:      parentToVLANs[key],
 			Routes:     eth.Routes,
+		}
+		if err := networkData.setDNS(eth.Nameservers.Addresses, eth.Nameservers.Search); err != nil {
+			return fmt.Errorf("%s: %w", ifaceName, err)
 		}
 		if err := writeNetworkFile(networkFilePath, networkTmpl, networkData); err != nil {
 			return fmt.Errorf("failed to write network config for %s: %v", ifaceName, err)
@@ -747,19 +799,7 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 			}
 
 			vlanNetworkPath := filepath.Join(networkDir, "10-cloud-init-"+vlanName+".network")
-			vlanNetworkData := struct {
-				Addresses  []string
-				MacAddress string
-				Name       string
-				Gateway    string
-				Gateway6   string
-				DHCP4      bool
-				DHCP6      bool
-				Optional   bool
-				MTU        int
-				VLANs      []string
-				Routes     []types.NetworkConfigV2Route
-			}{
+			vlanNetworkData := networkFileData{
 				Addresses: vlanAddresses,
 				Name:      vlanName,
 				Gateway:   v.Gateway4,
@@ -769,6 +809,9 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 				Optional:  v.Optional,
 				MTU:       v.MTU,
 				Routes:    v.Routes,
+			}
+			if err := vlanNetworkData.setDNS(v.Nameservers.Addresses, v.Nameservers.Search); err != nil {
+				return fmt.Errorf("%s: %w", vlanName, err)
 			}
 			if err := writeNetworkFile(vlanNetworkPath, networkTmpl, vlanNetworkData); err != nil {
 				return fmt.Errorf("failed to write network config for VLAN %s: %v", vlanName, err)
@@ -852,19 +895,7 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 			}
 
 			bondNetworkPath := filepath.Join(networkDir, "10-cloud-init-"+bondName+".network")
-			bondNetworkData := struct {
-				Addresses  []string
-				MacAddress string
-				Name       string
-				Gateway    string
-				Gateway6   string
-				DHCP4      bool
-				DHCP6      bool
-				Optional   bool
-				MTU        int
-				VLANs      []string
-				Routes     []types.NetworkConfigV2Route
-			}{
+			bondNetworkData := networkFileData{
 				Addresses: bondAddresses,
 				Name:      bondName,
 				Gateway:   b.Gateway4,
@@ -874,6 +905,9 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 				Optional:  b.Optional,
 				MTU:       b.MTU,
 				Routes:    b.Routes,
+			}
+			if err := bondNetworkData.setDNS(b.Nameservers.Addresses, b.Nameservers.Search); err != nil {
+				return fmt.Errorf("%s: %w", bondName, err)
 			}
 			if err := writeNetworkFile(bondNetworkPath, networkTmpl, bondNetworkData); err != nil {
 				return fmt.Errorf("failed to write network config for bond %s: %v", bondName, err)
@@ -984,19 +1018,7 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 			}
 
 			bridgeNetworkPath := filepath.Join(networkDir, "10-cloud-init-"+bridgeName+".network")
-			bridgeNetworkData := struct {
-				Addresses  []string
-				MacAddress string
-				Name       string
-				Gateway    string
-				Gateway6   string
-				DHCP4      bool
-				DHCP6      bool
-				Optional   bool
-				MTU        int
-				VLANs      []string
-				Routes     []types.NetworkConfigV2Route
-			}{
+			bridgeNetworkData := networkFileData{
 				Addresses: bridgeAddresses,
 				Name:      bridgeName,
 				Gateway:   br.Gateway4,
@@ -1006,6 +1028,9 @@ func generateV2NetworkConfig(config types.NetworkConfig, networkDir, resolvPath 
 				Optional:  br.Optional,
 				MTU:       br.MTU,
 				Routes:    br.Routes,
+			}
+			if err := bridgeNetworkData.setDNS(br.Nameservers.Addresses, br.Nameservers.Search); err != nil {
+				return fmt.Errorf("%s: %w", bridgeName, err)
 			}
 			if err := writeNetworkFile(bridgeNetworkPath, networkTmpl, bridgeNetworkData); err != nil {
 				return fmt.Errorf("failed to write network config for bridge %s: %v", bridgeName, err)
