@@ -19,24 +19,26 @@ Description={{.ServiceDescription}}
 Documentation=https://github.com/demicloud/nocloud-init
 DefaultDependencies=no
 
-# /etc and block device symlinks (/dev/disk/by-label) must be available
-After=local-fs.target
+# /etc must be writable, and udev must have been asked to probe block devices
+# so that the CIDATA label can appear (see ExecStartPre).
+After=local-fs.target systemd-udev-trigger.service
 
-# Write .link files before udev settles NIC naming
-Before=systemd-udev-settle.service
+# Write .network/.link files before networkd reads its config.
+# network-pre.target is passive: it only takes part in the boot if a unit that
+# orders itself before it also wants it.
+Wants=network-pre.target
+Before=network-pre.target systemd-networkd.service
 
-# Write .network/.link files before networkd reads its config
-Before=systemd-networkd.service
-
-# Ordering relative to network milestones
-Before=network-pre.target
-Before=network.target
-Before=network-online.target
+# Do not survive into shutdown (DefaultDependencies=no drops this)
+Conflicts=shutdown.target
+Before=shutdown.target
 
 ConditionPathExists=!/etc/cloud/cloud-init.disabled
 
 [Service]
 Type=oneshot
+# Wait for device probing to finish; a late CIDATA drive is otherwise missed.
+ExecStartPre=-udevadm settle --timeout=30
 ExecStart={{.ExecPath}}
 RemainAfterExit=yes
 StandardOutput=journal+console
@@ -96,7 +98,7 @@ SystemCallArchitectures=native
 UMask=0027
 
 [Install]
-WantedBy=network-pre.target
+WantedBy=multi-user.target
 `
 
 var requiredPrograms = []string{
@@ -140,7 +142,7 @@ func InstallService() error {
 
 	fmt.Printf("Installed service file: %s\n", servicePath)
 
-	cmd := exec.Command("systemctl", "enable", ServiceName+".service")
+	cmd := exec.Command("systemctl", "reenable", ServiceName+".service")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		fmt.Printf("Warning: could not enable service automatically.\n")
 		fmt.Printf("Enable it manually with: systemctl enable %s.service\n", ServiceName)
