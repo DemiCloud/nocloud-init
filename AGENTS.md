@@ -29,17 +29,20 @@ applies system configuration deterministically.
 make           # build/nocloud-init
 make test      # go test ./...
 make vet       # go vet ./...
+make check     # vet, lint, gofmt, tidy, race tests, govulncheck (what CI runs)
+make sizecheck # binary size and linked modules (BASE=ref to compare)
 make release   # stripped, trimpath, multi-arch tarballs -> dist/
 make clean
 ```
 
 - Never build into the repo root; use `make` or `go build -o build/nocloud-init ./cmd/nocloud-init/`. `build/` and `dist/` are gitignored.
+- Shared targets come from DemiBase (`mk/*.mk`), at the version `go.mod` pins with its `tool` directive; the CI workflow ref in `.github/workflows/ci.yml` is pinned separately. Keep the two in step.
 
 ## Contributing
 
 - Run `make test && make vet` before committing; never commit failing tests. Add tests with new logic; update or delete tests when removing functionality.
 - Conventional commits: `feat:` `fix:` `refactor:` `docs:` `build:` `chore:`.
-- CI runs `go vet ./...` and `go test ./internal/...`; both must pass before merging to `main`.
+- CI runs `make check` and a size report through DemiBase's `go-check` workflow; it must pass before merging to `main`.
 - No real names, personal emails, hostnames or home paths in code, tests, fixtures or docs.
 
 ## Maintainer workflow (agents)

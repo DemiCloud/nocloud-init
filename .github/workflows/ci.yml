@@ -7,19 +7,7 @@ on:
     branches: ["main"]
 
 jobs:
-  test:
-    name: Test & Lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test
-        run: go test ./internal/...
+  check:
+    uses: DemiCloud/DemiBase/.github/workflows/go-check.yml@v0.14.2
+    with:
+      command: make check

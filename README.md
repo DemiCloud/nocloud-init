@@ -122,6 +122,7 @@ Running `make` builds the binary into `build/nocloud-init`.
 make          # development build → build/nocloud-init
 make test     # run tests
 make vet      # run go vet
+make check    # run every check CI runs
 make release  # stripped multi-arch tarballs and SBOMs → dist/
 ```
 

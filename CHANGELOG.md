@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
 
 - Building requires Go 1.26 or later.
 - Detailed documentation moved back into the README and `docs/workflow.md`.
+- The Makefile and CI use DemiBase's shared targets and checks. `make install`
+  still installs the stripped build; the `build-release` target is gone.
 
 ### Fixed
 

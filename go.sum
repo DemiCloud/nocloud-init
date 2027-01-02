@@ -1,3 +1,5 @@
+github.com/DemiCloud/DemiBase v0.14.2 h1:pN/RV+lXsan3XzDK2O3NpveSyTKBVdJbbJux2Swooq8=
+github.com/DemiCloud/DemiBase v0.14.2/go.mod h1:TTJTU1Pq0vK0DiFSkWUDKDUrrDSEtKPq5T8R5Mk/UqE=
 github.com/spf13/pflag v1.1.0 h1:6W6MbVUrnMb8PEhjkqwsVLY7ryuzRfFHF4mQd7L94ag=
 github.com/spf13/pflag v1.1.0/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg=
 golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=

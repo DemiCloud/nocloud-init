@@ -8,3 +8,7 @@ require (
 )
 
 require gopkg.in/yaml.v3 v3.0.1
+
+require github.com/DemiCloud/DemiBase v0.14.2 // indirect
+
+tool github.com/DemiCloud/DemiBase/cmd/sizecheck
