@@ -150,6 +150,32 @@ Options:
 		}
 	}()
 
+	// Network configuration goes first: a failure in user-data handling below
+	// must not leave the machine with stale or no networking.
+	networkConfigPath := filepath.Join(mountDir, "network-config")
+	networkConfigData, err := os.ReadFile(networkConfigPath)
+	if err != nil && !os.IsNotExist(err) {
+		slog.Error("failed to read network-config", "path", networkConfigPath, "error", err)
+		os.Exit(1)
+	}
+	if err == nil {
+		slog.Info("read network-config", "path", networkConfigPath)
+
+		var networkConfig types.NetworkConfig
+		if err := types.UnmarshalNetworkConfig(networkConfigData, &networkConfig, *strictFlag); err != nil {
+			slog.Error("failed to parse network-config", "error", err)
+			os.Exit(1)
+		}
+		slog.Debug("parsed network-config", "config", networkConfig)
+
+		if err := network.GenerateSystemdNetworkConfig(networkConfig); err != nil {
+			slog.Error("failed to generate systemd-networkd config", "error", err)
+			os.Exit(1)
+		}
+	} else {
+		slog.Info("no network-config found, skipping", "path", networkConfigPath)
+	}
+
 	userDataPath := filepath.Join(mountDir, "user-data")
 	var userData types.UserData
 	userDataContent, err := os.ReadFile(userDataPath)
@@ -346,30 +372,6 @@ Options:
 	if err := system.UpdateHostsFile(effectiveUserData); err != nil {
 		slog.Error("failed to update /etc/hosts", "error", err)
 		os.Exit(1)
-	}
-
-	networkConfigPath := filepath.Join(mountDir, "network-config")
-	networkConfigData, err := os.ReadFile(networkConfigPath)
-	if err != nil && !os.IsNotExist(err) {
-		slog.Error("failed to read network-config", "path", networkConfigPath, "error", err)
-		os.Exit(1)
-	}
-	if err == nil {
-		slog.Info("read network-config", "path", networkConfigPath)
-
-		var networkConfig types.NetworkConfig
-		if err := types.UnmarshalNetworkConfig(networkConfigData, &networkConfig, *strictFlag); err != nil {
-			slog.Error("failed to parse network-config", "error", err)
-			os.Exit(1)
-		}
-		slog.Debug("parsed network-config", "config", networkConfig)
-
-		if err := network.GenerateSystemdNetworkConfig(networkConfig); err != nil {
-			slog.Error("failed to generate systemd-networkd config", "error", err)
-			os.Exit(1)
-		}
-	} else {
-		slog.Info("no network-config found, skipping", "path", networkConfigPath)
 	}
 
 	if err := system.CheckAndGenerateSSHKeys(); err != nil {
